@@ -5,6 +5,7 @@
   become: true
 
   vars:
+    ansible_python_interpreter: /usr/bin/python3
     netbird_server_ip: "{{ hostvars[inventory_hostname].ansible_host | default(inventory_hostname) }}"
     netbird_setup_marker: /etc/netbird/.setup_complete
   
