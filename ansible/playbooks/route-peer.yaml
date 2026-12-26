@@ -76,17 +76,23 @@
 
     - name: Configure the official NetBird APT repository
       ansible.builtin.copy:
-        content: >-
-          deb [signed-by={{ netbird_apt_key_path }}]
-          https://pkgs.netbird.io/debian stable main
+        content: |
+          deb [signed-by={{ netbird_apt_key_path }}] https://pkgs.netbird.io/debian stable main
         dest: "{{ netbird_apt_source_path }}"
         owner: root
         group: root
         mode: "0644"
 
     - name: Refresh APT package indexes after adding the NetBird repository
-      ansible.builtin.apt:
-        update_cache: true
+      ansible.builtin.command:
+        argv:
+          - apt-get
+          - update
+      register: netbird_apt_update
+      changed_when: false
+      retries: 5
+      delay: 10
+      until: netbird_apt_update.rc == 0
 
     - name: Check that APT can see the NetBird package
       ansible.builtin.command:
@@ -100,6 +106,7 @@
     - name: Require a NetBird package candidate
       ansible.builtin.assert:
         that:
+          - "'Candidate:' in netbird_apt_package_policy.stdout"
           - "'Candidate: (none)' not in netbird_apt_package_policy.stdout"
         fail_msg: >-
           APT has no NetBird package candidate after refreshing the configured
