@@ -7,19 +7,6 @@
   vars:
     ansible_python_interpreter: /usr/bin/python3
     
-    netbird_server_ip: "{{ hostvars[inventory_hostname].ansible_host | default(inventory_hostname) }}"
-    netbird_setup_marker: /etc/netbird/.setup_complete
-    
-    netbird_admin_email: "abc@enroth.nu"
-    netbird_admin_password: "{{ lookup('ansible.builtin.env', 'NETBIRD_ADMIN_PASSWORD') }}"
-    netbird_admin_name: "CEnroth"
-
-    netbird_domain: "vpn.ace.enroth.nu"
-    netbird_letsencrypt_email: "abc@enroth.nu"
-
-    netbird_release: "v0.86.0"
-    netbird_installer_checksum: "sha256:4adf89892b2806521f36ea20cf985d04695314d6a5a7b2112253db90dee28b11"
-
     docker_apt_key_url: "https://download.docker.com/linux/ubuntu/gpg"
     docker_apt_key_path: "/etc/apt/keyrings/docker.asc"
     docker_apt_repository: "https://download.docker.com/linux/ubuntu"
@@ -30,12 +17,24 @@
       - docker-buildx-plugin
       - docker-compose-plugin
 
+    netbird_release: "v0.86.0"
+    netbird_installer_checksum: "sha256:4adf89892b2806521f36ea20cf985d04695314d6a5a7b2112253db90dee28b11"
     netbird_installer_path: "/usr/local/src/netbird-getting-started.sh"
     netbird_install_dir: "/opt/netbird"
     netbird_install_marker: "/opt/netbird/.ansible-installed"
     netbird_compose_override_file: "/opt/netbird/docker-compose.override.yml"
     netbird_setup_marker: "/opt/netbird/.ansible-setup-complete"
     netbird_pat_file: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/netbird/admin.pat"
+
+    netbird_server_ip: "{{ hostvars[inventory_hostname].ansible_host | default(inventory_hostname) }}"
+    netbird_setup_marker: /etc/netbird/.setup_complete
+    
+    netbird_domain: "vpn.ace.enroth.nu"
+    netbird_letsencrypt_email: "abc@enroth.nu"
+
+    netbird_admin_email: "abc@enroth.nu"
+    netbird_admin_password: "{{ lookup('ansible.builtin.env', 'NETBIRD_ADMIN_PASSWORD') }}"
+    netbird_admin_name: "CEnroth"
   
   pre_tasks:
     - name: Wait for SSH
