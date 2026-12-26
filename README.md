@@ -117,3 +117,15 @@ cd deploy-netbird-ansible
 
 ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vv ansible/playbooks/route-peer.yaml
 ```
+
+## Exporter
+
+```bash
+docker run --rm \
+  --user 0:0 \
+  --network container:netbird-server \
+  -e NETBIRD_PAT="$NETBIRD_PAT" \
+  -v "$PWD:/work" \
+  python:3.12-slim \
+  sh -c "pip install --quiet PyYAML && python /work/export-netbird.py"
+  ```
