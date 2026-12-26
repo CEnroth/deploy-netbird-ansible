@@ -16,5 +16,8 @@ cd /opt
 git clone https://github.com/CEnroth/deploy-netbird-ansible.git
 cd deploy-netbird-ansible
 
+# Install the pinned Ansible collection before running either playbook command
+sudo ansible-galaxy collection install -r ansible/requirements.yml
+
 ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vvv ansible/playbooks/management.yaml
 ```
