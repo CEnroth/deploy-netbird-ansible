@@ -1,0 +1,27 @@
+---
+netbird_networks:
+  - name: private-ranges
+    description: RFC1918 private address ranges
+    routers:
+      - peer_groups:
+          - develop-route-peers
+        metric: 100
+        masquerade: true
+        enabled: true
+    resources:
+      - address: 10.0.0.0/8
+        name: rfc1918-10
+        enabled: true
+        groups:
+          - Developers
+      - address: 172.16.0.0/12
+        name: rfc1918-172
+        enabled: true
+        groups:
+          - Developers
+      - address: 192.168.0.0/16
+        name: rfc1918-192
+        enabled: true
+        groups:
+          - Developers
+    state: present

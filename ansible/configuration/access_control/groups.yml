@@ -1,0 +1,6 @@
+---
+netbird_groups:
+  - name: Developers
+    state: present
+  - name: develop-route-peers
+    state: present
