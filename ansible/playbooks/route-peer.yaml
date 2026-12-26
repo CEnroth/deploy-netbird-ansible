@@ -9,8 +9,10 @@
     netbird_management_url: "https://vpn.ace.enroth.nu:443"
     netbird_route_peer_setup_key: "{{ lookup('ansible.builtin.env', 'ROUTE_PEER_SETUP_KEY') }}"
     netbird_apt_key_url: "https://pkgs.netbird.io/debian/public.key"
-    netbird_apt_key_armor_path: /etc/apt/keyrings/netbird.asc
-    netbird_apt_key_path: /etc/apt/keyrings/netbird.gpg
+    netbird_apt_key_armor_path: /usr/share/keyrings/netbird-archive-keyring.asc
+    netbird_apt_key_path: /usr/share/keyrings/netbird-archive-keyring.gpg
+    netbird_apt_source_path: /etc/apt/sources.list.d/netbird.list
+    netbird_apt_deb822_source_path: /etc/apt/sources.list.d/netbird.sources
 
   pre_tasks:
     - name: Require Debian or Ubuntu
@@ -39,9 +41,9 @@
         state: present
         update_cache: true
 
-    - name: Ensure APT keyring directory exists
+    - name: Ensure shared APT keyring directory exists
       ansible.builtin.file:
-        path: /etc/apt/keyrings
+        path: /usr/share/keyrings
         state: directory
         owner: root
         group: root
@@ -67,23 +69,42 @@
       args:
         creates: "{{ netbird_apt_key_path }}"
 
+    - name: Remove the previous Deb822 NetBird source
+      ansible.builtin.file:
+        path: "{{ netbird_apt_deb822_source_path }}"
+        state: absent
+
     - name: Configure the official NetBird APT repository
-      ansible.builtin.deb822_repository:
-        name: netbird
-        types:
-          - deb
-        uris:
-          - https://pkgs.netbird.io/debian
-        suites:
-          - stable
-        components:
-          - main
-        signed_by: "{{ netbird_apt_key_path }}"
-        state: present
+      ansible.builtin.copy:
+        content: >-
+          deb [signed-by={{ netbird_apt_key_path }}]
+          https://pkgs.netbird.io/debian stable main
+        dest: "{{ netbird_apt_source_path }}"
+        owner: root
+        group: root
+        mode: "0644"
 
     - name: Refresh APT package indexes after adding the NetBird repository
       ansible.builtin.apt:
         update_cache: true
+
+    - name: Check that APT can see the NetBird package
+      ansible.builtin.command:
+        argv:
+          - apt-cache
+          - policy
+          - netbird
+      register: netbird_apt_package_policy
+      changed_when: false
+
+    - name: Require a NetBird package candidate
+      ansible.builtin.assert:
+        that:
+          - "'Candidate: (none)' not in netbird_apt_package_policy.stdout"
+        fail_msg: >-
+          APT has no NetBird package candidate after refreshing the configured
+          repository. apt-cache policy output:
+          {{ netbird_apt_package_policy.stdout }}
 
     - name: Install the NetBird client
       ansible.builtin.apt:
