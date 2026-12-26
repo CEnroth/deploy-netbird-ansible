@@ -1,6 +1,6 @@
 ---
 - name: Install NetBird server
-  hosts: netbird
+  hosts: netbird-mgmt-server
   gather_facts: true
 
   vars:
