@@ -13,6 +13,8 @@ sudo ansible-galaxy collection install -r ansible/requirements.yml
 ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vv ansible/playbooks/management.yaml
 
 ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vv ansible/playbooks/configuration.yaml
+
+ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vv ansible/playbooks/create-route-peer-setup-key.yml
 ```
 
 The configuration playbook applies resources by default. To preview changes
