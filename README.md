@@ -17,6 +17,10 @@ ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansib
 ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vv ansible/playbooks/create-route-peer-setup-key.yml
 ```
 
+The route-peer setup key is saved on the server beside the NetBird PAT at
+`~/.config/netbird/route-peer-setup.key`. The file is restricted to root
+(mode `0600`); keep it secret.
+
 The configuration playbook applies resources by default. To preview changes
 without applying them, run it with `-e commit=false`.
 The sample users in `ansible/configuration/access_control/users.yml` use
