@@ -1,11 +1,13 @@
 ---
 - name: Install NetBird server
-  hosts: netbird-mgmt-server
+  hosts: all
   gather_facts: true
+  become: true
 
   vars:
     netbird_server_ip: "{{ hostvars[inventory_hostname].ansible_host | default(inventory_hostname) }}"
-
+    netbird_setup_marker: /etc/netbird/.setup_complete
+  
   pre_tasks:
     - name: Wait for SSH
       ansible.builtin.wait_for_connection:
