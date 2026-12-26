@@ -106,3 +106,14 @@ sudo env NETBIRD_ADMIN_PASSWORD="$NETBIRD_ADMIN_PASSWORD" ansible-pull -U https:
 
 ```
 
+## Route-Peer
+
+```bash
+export ROUTE_PEER_SETUP_KEY="CD1FDD96-A9FF-42E9-AE1F-962C41B5C197"
+
+cd ~
+git clone https://github.com/CEnroth/deploy-netbird-ansible.git
+cd deploy-netbird-ansible
+
+ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vv ansible/playbooks/route-peer.yaml
+```
