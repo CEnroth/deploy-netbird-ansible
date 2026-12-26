@@ -12,7 +12,7 @@ sudo ansible-galaxy collection install -r ansible/requirements.yml
 
 ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vv ansible/playbooks/management.yaml
 
-ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vvv ansible/playbooks/configuration.yaml
+ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vv ansible/playbooks/configuration.yaml
 ```
 
 The configuration playbook applies resources by default. To preview changes
@@ -26,7 +26,7 @@ The configuration also adds Microsoft Entra ID as a NetBird login provider
 (OIDC, not SCIM). For the Entra app registration, use this Web redirect URI:
 
 ```text
-https://vpn.ace.enroth.nu/oauth2/callback/<connector-id>
+https://vpn.ace.enroth.nu/oauth2/callback/
 ```
 
 NetBird generates the connector ID when the provider is created. Replace
