@@ -35,3 +35,56 @@
 
   roles:
     - community.ansible_netbird.configure
+
+  tasks:
+    - name: Fetch groups for configured user auto-group resolution
+      community.ansible_netbird.netbird_info:
+        api_url: "{{ netbird_api_url }}"
+        api_token: "{{ netbird_api_token }}"
+        resource: groups
+      register: netbird_config_groups
+      no_log: true
+      when: netbird_users | default([]) | length > 0
+
+    - name: Build group name-to-ID map for configured users
+      ansible.builtin.set_fact:
+        _netbird_group_ids_by_name: >-
+          {{ dict((netbird_config_groups.data | map(attribute='name') | list)
+          | zip(netbird_config_groups.data | map(attribute='id') | list)) }}
+      when: netbird_users | default([]) | length > 0
+
+    - name: Validate configured user groups exist
+      ansible.builtin.assert:
+        that:
+          - >-
+            (netbird_users | map(attribute='groups') | flatten
+            | difference(netbird_config_groups.data | map(attribute='name') | list)
+            | length) == 0
+        fail_msg: >-
+          A group listed for a configured user does not exist in NetBird.
+          Ensure every user group is also declared in access_control/groups.yml.
+      when: netbird_users | default([]) | length > 0
+
+    - name: Preview configured NetBird users
+      ansible.builtin.debug:
+        msg: >-
+          Preview only: would ensure {{ netbird_users | length }} configured
+          NetBird users exist. Set commit=true to apply.
+      when:
+        - netbird_users | default([]) | length > 0
+        - not (commit | bool)
+
+    - name: Ensure configured NetBird users exist
+      community.ansible_netbird.netbird_user:
+        api_url: "{{ netbird_api_url }}"
+        api_token: "{{ netbird_api_token }}"
+        email: "{{ item.email }}"
+        name: "{{ item.name }}"
+        role: "{{ item.role | default('user') }}"
+        auto_groups: "{{ item.groups | map('extract', _netbird_group_ids_by_name) | list }}"
+        state: present
+      loop: "{{ netbird_users | default([]) }}"
+      loop_control:
+        label: "{{ item.name }}"
+      no_log: true
+      when: commit | bool

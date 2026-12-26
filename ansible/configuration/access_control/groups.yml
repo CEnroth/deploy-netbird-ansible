@@ -4,3 +4,7 @@ netbird_groups:
     state: present
   - name: develop-route-peers
     state: present
+  - name: Demo-Engineering
+    state: present
+  - name: Demo-Operations
+    state: present

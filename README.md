@@ -17,6 +17,10 @@ ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansib
 
 The configuration playbook applies resources by default. To preview changes
 without applying them, run it with `-e commit=false`.
+The sample users in `ansible/configuration/access_control/users.yml` use
+reserved `.invalid` email addresses. Replace them with real addresses before
+applying if you intend to invite real users; NetBird user creation may send
+invitations. User groups here are auto-assigned to peers enrolled by each user.
 
 
 ## Ansible-Pull
