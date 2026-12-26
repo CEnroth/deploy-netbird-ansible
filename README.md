@@ -3,7 +3,7 @@ Deploy Netbird via Ansible
 
 ```bash
 # Exports
-export NETBIRD_ADMIN_PASSWORD="password"
+export NETBIRD_ADMIN_PASSWORD="my_secret_password"
 
 # Ansible-Pull
 #ansible-pull -U https://github.com/CEnroth/deploy-netbird-ansible.git -C main -i netbird-mgmt-server, -e ansible_python_interpreter=/usr/bin/python3.14 ansible/playbooks/management.yaml
