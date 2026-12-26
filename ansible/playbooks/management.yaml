@@ -112,11 +112,13 @@
             import os
 
             connection = os.environ.get("SSH_CONNECTION", "").split()
-            if len(connection) != 4:
-                raise SystemExit("SSH_CONNECTION is missing or malformed")
-
-            address = ipaddress.ip_address(connection[0])
-            print(f"{address}/{address.max_prefixlen}")
+            if not connection:
+                print("")
+            elif len(connection) != 4:
+                raise SystemExit("SSH_CONNECTION is malformed")
+            else:
+                address = ipaddress.ip_address(connection[0])
+                print(f"{address}/{address.max_prefixlen}")
       register: netbird_setup_allowed_ip
       changed_when: false
 
@@ -241,7 +243,7 @@
                 traefik.http.routers.netbird-setup.service: netbird-server
                 traefik.http.routers.netbird-setup.middlewares: netbird-setup-ip-allowlist
                 traefik.http.routers.netbird-setup.priority: "10000"
-                traefik.http.middlewares.netbird-setup-ip-allowlist.ipallowlist.sourcerange: "{{ netbird_setup_allowed_ip.stdout }}"
+                traefik.http.middlewares.netbird-setup-ip-allowlist.ipallowlist.sourcerange: "{{ [netbird_setup_allowed_ip.stdout | trim, (netbird_public_ip.content | trim) ~ '/32', '127.0.0.1/32'] | reject('equalto', '') | join(',') }}"
         dest: "{{ netbird_compose_override_file }}"
         owner: root
         group: root
