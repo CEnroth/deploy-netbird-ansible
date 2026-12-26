@@ -18,6 +18,10 @@
     strict: false
 
   pre_tasks:
+    - name: Load settings before validating external identity providers
+      ansible.builtin.include_vars:
+        file: "{{ config_dir }}/settings.yml"
+
     - name: Check for the saved NetBird PAT
       ansible.builtin.stat:
         path: "{{ netbird_pat_file }}"
@@ -33,10 +37,47 @@
           Complete initial setup or restore the PAT before configuring the
           NetBird tenant.
 
+    - name: Require Entra ID application credentials
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.env', 'NETBIRD_ENTRA_TENANT_ID') | length > 0
+          - lookup('ansible.builtin.env', 'NETBIRD_ENTRA_CLIENT_ID') | length > 0
+          - lookup('ansible.builtin.env', 'NETBIRD_ENTRA_CLIENT_SECRET') | length > 0
+        fail_msg: >-
+          Set NETBIRD_ENTRA_TENANT_ID, NETBIRD_ENTRA_CLIENT_ID, and
+          NETBIRD_ENTRA_CLIENT_SECRET before configuring the Entra ID provider.
+      when: netbird_identity_providers | default([]) | length > 0
+
   roles:
     - community.ansible_netbird.configure
 
   tasks:
+    - name: Preview configured identity providers
+      ansible.builtin.debug:
+        msg: >-
+          Preview only: would ensure {{ netbird_identity_providers | length }}
+          identity provider(s) exist. Set commit=true to apply.
+      when:
+        - netbird_identity_providers | default([]) | length > 0
+        - not (commit | bool)
+
+    - name: Ensure configured identity providers exist
+      community.ansible_netbird.netbird_idp:
+        api_url: "{{ netbird_api_url }}"
+        api_token: "{{ netbird_api_token }}"
+        name: "{{ item.name }}"
+        type: "{{ item.type }}"
+        issuer: "https://login.microsoftonline.com/{{ item.tenant_id }}/v2.0"
+        client_id: "{{ item.client_id }}"
+        client_secret: "{{ item.client_secret }}"
+        update_client_secret: "{{ item.update_client_secret | default('on_change') }}"
+        state: present
+      loop: "{{ netbird_identity_providers | default([]) }}"
+      loop_control:
+        label: "{{ item.name }}"
+      no_log: true
+      when: commit | bool
+
     - name: Fetch groups for configured user auto-group resolution
       community.ansible_netbird.netbird_info:
         api_url: "{{ netbird_api_url }}"

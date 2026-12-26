@@ -22,6 +22,44 @@ reserved `.invalid` email addresses. Replace them with real addresses before
 applying if you intend to invite real users; NetBird user creation may send
 invitations. User groups here are auto-assigned to peers enrolled by each user.
 
+The configuration also adds Microsoft Entra ID as a NetBird login provider
+(OIDC, not SCIM). For the Entra app registration, use this Web redirect URI:
+
+```text
+https://vpn.ace.enroth.nu/oauth2/callback/<connector-id>
+```
+
+NetBird generates the connector ID when the provider is created. Replace
+`<connector-id>` with the generated value; the exact URI is also shown in
+NetBird under **Settings → Identity Providers**. The optional logout redirect
+URI is:
+
+```text
+https://vpn.ace.enroth.nu/oauth2/logout/callback
+```
+
+Set the Entra tenant ID, application client ID, and client secret in the
+environment; do not commit the secret:
+
+```bash
+export NETBIRD_ENTRA_TENANT_ID="your-tenant-id"
+export NETBIRD_ENTRA_CLIENT_ID="your-application-client-id"
+export NETBIRD_ENTRA_CLIENT_SECRET="your-client-secret"
+
+sudo env \
+  NETBIRD_ENTRA_TENANT_ID="$NETBIRD_ENTRA_TENANT_ID" \
+  NETBIRD_ENTRA_CLIENT_ID="$NETBIRD_ENTRA_CLIENT_ID" \
+  NETBIRD_ENTRA_CLIENT_SECRET="$NETBIRD_ENTRA_CLIENT_SECRET" \
+  ansible-playbook -i localhost, -c local \
+  -e ansible_python_interpreter=/usr/bin/python3 \
+  ansible/playbooks/configuration.yaml
+```
+
+The provider issuer is built as
+`https://login.microsoftonline.com/<tenant-id>/v2.0`. The client secret is
+not logged; set `update_client_secret: always` in `settings.yml` for a one-time
+secret rotation after the provider already exists.
+
 
 ## Ansible-Pull
 ```bash
