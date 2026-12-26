@@ -38,6 +38,16 @@ URI is:
 https://vpn.ace.enroth.nu/oauth2/logout/callback
 ```
 
+Find the Entra application values in **Microsoft Entra admin center**:
+
+- `NETBIRD_ENTRA_CLIENT_ID`: **Identity → Applications → App registrations**,
+  select the NetBird app, then copy **Application (client) ID** from
+  **Overview**.
+- `NETBIRD_ENTRA_CLIENT_SECRET`: In that app, go to
+  **Certificates & secrets → Client secrets → New client secret**. Copy the
+  secret's **Value**, not its **Secret ID**. The Value is shown only once;
+  store it securely.
+
 Set the Entra tenant ID, application client ID, and client secret in the
 environment; do not commit the secret:
 
