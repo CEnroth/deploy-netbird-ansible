@@ -1,0 +1,92 @@
+---
+- name: Create a one-off setup key for the route peer
+  hosts: localhost
+  gather_facts: true
+  connection: local
+  become: true
+  
+  vars:
+    netbird_domain: "vpn.ace.enroth.nu"  
+    netbird_api_url: "https://{{ netbird_domain }}"
+    netbird_pat_file: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/netbird/admin.pat"
+    netbird_api_token: "{{ lookup('ansible.builtin.file', netbird_pat_file) | trim }}"
+    pulumi_stack: "{{ lookup('ansible.builtin.env', 'PULUMI_STACK') | default('production', true) }}"
+    route_peer_setup_key_name: route-peer-bootstrap
+    project_root: "{{ playbook_dir }}/../.."
+    commit: true
+    strict: false
+
+  pre_tasks:
+    - name: Check for the saved NetBird PAT
+      ansible.builtin.stat:
+        path: "{{ netbird_pat_file }}"
+      register: netbird_pat_status
+
+    - name: Require the saved NetBird PAT
+      ansible.builtin.assert:
+        that:
+          - netbird_pat_status.stat.exists
+          - (netbird_pat_status.stat.size | default(0) | int) > 0
+        fail_msg: >-
+          The NetBird PAT is missing or empty at {{ netbird_pat_file }}.
+          Create or restore an admin PAT before preparing route-peer enrollment.
+
+    - name: Verify the Pulumi CLI is available
+      ansible.builtin.command:
+        argv:
+          - pulumi
+          - version
+      args:
+        chdir: "{{ project_root }}"
+      changed_when: false
+
+  tasks:
+    - name: Ensure the route-peer group exists
+      community.ansible_netbird.netbird_group:
+        api_url: "{{ netbird_api_url }}"
+        api_token: "{{ netbird_api_token }}"
+        name: develop-route-peers
+        state: present
+      register: route_peer_group
+
+    - name: Remove any previous route-peer bootstrap key
+      community.ansible_netbird.netbird_setup_key:
+        api_url: "{{ netbird_api_url }}"
+        api_token: "{{ netbird_api_token }}"
+        name: "{{ route_peer_setup_key_name }}"
+        state: absent
+
+    - name: Create a one-off route-peer setup key
+      community.ansible_netbird.netbird_setup_key:
+        api_url: "{{ netbird_api_url }}"
+        api_token: "{{ netbird_api_token }}"
+        name: "{{ route_peer_setup_key_name }}"
+        key_type: one-off
+        expires_in: 0
+        auto_groups:
+          - "{{ route_peer_group.group.id }}"
+        state: present
+      register: route_peer_setup_key
+      no_log: true
+
+    - name: Verify the API returned a newly created setup key
+      ansible.builtin.assert:
+        that:
+          - route_peer_setup_key.setup_key.key | default('') | length > 0
+        fail_msg: The NetBird API did not return a newly created setup-key value.
+
+    - name: Save the setup key as encrypted Pulumi stack configuration
+      ansible.builtin.command:
+        argv:
+          - pulumi
+          - config
+          - set
+          - routePeerSetupKey
+          - --secret
+          - --stack
+          - "{{ pulumi_stack }}"
+        stdin: "{{ route_peer_setup_key.setup_key.key }}"
+        stdin_add_newline: false
+      args:
+        chdir: "{{ project_root }}"
+      no_log: true
