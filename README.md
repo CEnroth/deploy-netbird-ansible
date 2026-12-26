@@ -17,9 +17,30 @@ ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansib
 ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vv ansible/playbooks/create-route-peer-setup-key.yml
 ```
 
-The route-peer setup key is saved on the server beside the NetBird PAT at
-`~/.config/netbird/route-peer-setup.key`. The file is restricted to root
-(mode `0600`); keep it secret.
+The one-off route-peer setup key is saved on the management server beside the
+NetBird PAT at `~/.config/netbird/route-peer-setup.key`. The file is restricted
+to root (mode `0600`); keep it secret.
+
+To enroll a separate Debian/Ubuntu route-peer machine, export the key on that
+machine and run the following from the repository root. The playbook passes it
+to NetBird through a temporary root-only file and removes the file afterward:
+
+```bash
+read -rsp "NetBird route-peer setup key: " ROUTE_PEER_SETUP_KEY
+printf '\n'
+export ROUTE_PEER_SETUP_KEY
+
+sudo --preserve-env=ROUTE_PEER_SETUP_KEY ansible-playbook \
+  -i localhost, -c local \
+  -e ansible_python_interpreter=/usr/bin/python3 \
+  ansible/playbooks/route-peer.yaml
+
+unset ROUTE_PEER_SETUP_KEY
+```
+
+The playbook installs the NetBird client, enables IPv4 forwarding, and connects
+it to `https://vpn.ace.enroth.nu:443`. The one-off setup key assigns the peer
+to the `develop-route-peers` group.
 
 The configuration playbook applies resources by default. To preview changes
 without applying them, run it with `-e commit=false`.
@@ -84,3 +105,4 @@ sudo -E ansible-pull -U https://github.com/CEnroth/deploy-netbird-ansible.git -C
 sudo env NETBIRD_ADMIN_PASSWORD="$NETBIRD_ADMIN_PASSWORD" ansible-pull -U https://github.com/CEnroth/deploy-netbird-ansible.git -C main -i localhost, -vvvv -e ansible_python_interpreter=/usr/bin/python3 ansible/playbooks/management.yaml
 
 ```
+

@@ -1,1 +1,137 @@
-#
+---
+- name: Install and register the NetBird route peer
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  become: true
+
+  vars:
+    netbird_management_url: "https://vpn.ace.enroth.nu:443"
+    netbird_route_peer_setup_key: "{{ lookup('ansible.builtin.env', 'ROUTE_PEER_SETUP_KEY') }}"
+    netbird_apt_key_url: "https://pkgs.netbird.io/debian/public.key"
+    netbird_apt_key_path: /etc/apt/keyrings/netbird.asc
+
+  pre_tasks:
+    - name: Require Debian or Ubuntu
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['os_family'] == 'Debian'
+        fail_msg: This playbook installs NetBird using the official Debian/Ubuntu APT repository.
+
+    - name: Require the route-peer setup key environment variable
+      ansible.builtin.assert:
+        that:
+          - netbird_route_peer_setup_key | length > 0
+        fail_msg: >-
+          ROUTE_PEER_SETUP_KEY is missing or empty. Export the one-off setup
+          key on the machine running this playbook before running it.
+      no_log: true
+
+  tasks:
+    - name: Install APT prerequisites
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+          - python3-debian
+        state: present
+        update_cache: true
+
+    - name: Ensure APT keyring directory exists
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Download NetBird package signing key
+      ansible.builtin.get_url:
+        url: "{{ netbird_apt_key_url }}"
+        dest: "{{ netbird_apt_key_path }}"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Configure the official NetBird APT repository
+      ansible.builtin.deb822_repository:
+        name: netbird
+        types:
+          - deb
+        uris:
+          - https://pkgs.netbird.io/debian
+        suites:
+          - stable
+        components:
+          - main
+        signed_by: "{{ netbird_apt_key_path }}"
+        state: present
+
+    - name: Install the NetBird client
+      ansible.builtin.apt:
+        name: netbird
+        state: present
+        update_cache: true
+
+    - name: Enable and start the NetBird service
+      ansible.builtin.service:
+        name: netbird
+        state: started
+        enabled: true
+
+    - name: Enable IPv4 forwarding for routed networks
+      ansible.builtin.sysctl:
+        name: net.ipv4.ip_forward
+        value: "1"
+        sysctl_file: /etc/sysctl.d/99-netbird.conf
+        reload: true
+
+    - name: Register this peer with the self-hosted NetBird server
+      block:
+        - name: Create a temporary file for the route-peer setup key
+          ansible.builtin.tempfile:
+            state: file
+            path: /run
+            prefix: netbird-route-peer-setup-
+            suffix: .key
+          register: netbird_route_peer_setup_key_temp
+
+        - name: Write the setup key to the temporary file
+          ansible.builtin.copy:
+            content: "{{ netbird_route_peer_setup_key }}\n"
+            dest: "{{ netbird_route_peer_setup_key_temp.path }}"
+            owner: root
+            group: root
+            mode: "0600"
+          no_log: true
+
+        - name: Connect to the self-hosted NetBird management server
+          ansible.builtin.command:
+            argv:
+              - netbird
+              - up
+              - --management-url
+              - "{{ netbird_management_url }}"
+              - --setup-key-file
+              - "{{ netbird_route_peer_setup_key_temp.path }}"
+          no_log: true
+
+        - name: Wait for the route peer to become ready
+          ansible.builtin.command:
+            argv:
+              - netbird
+              - status
+              - --check
+              - ready
+          register: netbird_route_peer_status
+          changed_when: false
+          retries: 12
+          delay: 5
+          until: netbird_route_peer_status.rc == 0
+
+      always:
+        - name: Remove the temporary route-peer setup key file
+          ansible.builtin.file:
+            path: "{{ netbird_route_peer_setup_key_temp.path }}"
+            state: absent
+          when: netbird_route_peer_setup_key_temp.path is defined
