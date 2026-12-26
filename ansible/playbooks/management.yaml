@@ -36,6 +36,10 @@
     netbird_admin_name: "CEnroth"
   
   pre_tasks:
+    - name: Debug admin password length
+      ansible.builtin.debug:
+        msg: "Password length: {{ netbird_admin_password | length }}"
+  
     - name: Wait for SSH
       ansible.builtin.wait_for_connection:
         timeout: 600
