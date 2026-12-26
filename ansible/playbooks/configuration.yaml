@@ -14,7 +14,7 @@
     netbird_api_url: "https://{{ netbird_domain }}"
     netbird_api_token: "{{ lookup('ansible.builtin.file', netbird_pat_file) | trim }}"
     config_dir: "{{ playbook_dir }}/../configuration"
-    commit: false
+    commit: true
     strict: false
 
   pre_tasks:

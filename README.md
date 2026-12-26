@@ -15,6 +15,9 @@ ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansib
 ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vvv ansible/playbooks/configuration.yaml
 ```
 
+The configuration playbook applies resources by default. To preview changes
+without applying them, run it with `-e commit=false`.
+
 
 ## Ansible-Pull
 ```bash
