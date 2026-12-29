@@ -1,0 +1,219 @@
+---
+- name: Back up NetBird and upload it to S3-compatible storage
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  become: true
+
+  vars:
+    netbird_install_dir: /opt/netbird
+    netbird_credentials_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/netbird"
+    netbird_backup_local_dir: /var/backups/netbird
+    netbird_backup_s3_endpoint: "{{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_ENDPOINT') }}"
+    netbird_backup_s3_region: "{{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_REGION') }}"
+    netbird_backup_s3_bucket: "{{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_BUCKET') }}"
+    netbird_backup_s3_prefix: >-
+      {{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_PREFIX')
+         | default('netbird', true) | regex_replace('^/+|/+$', '') }}
+    netbird_backup_s3_access_key: "{{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_ACCESS_KEY') }}"
+    netbird_backup_s3_secret_key: "{{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_SECRET_KEY') }}"
+    netbird_backup_filename: "netbird-{{ ansible_date_time.iso8601_basic_short }}.tar.gz"
+    netbird_backup_s3_object: >-
+      s3://{{ netbird_backup_s3_bucket }}/{{ netbird_backup_s3_prefix }}/{{ netbird_backup_filename }}
+
+  tasks:
+    - name: Require S3-compatible storage settings
+      ansible.builtin.assert:
+        that:
+          - netbird_backup_s3_endpoint | length > 0
+          - netbird_backup_s3_region | length > 0
+          - netbird_backup_s3_bucket | length > 0
+          - netbird_backup_s3_access_key | length > 0
+          - netbird_backup_s3_secret_key | length > 0
+        fail_msg: >-
+          Provide the S3 endpoint, region, bucket, access key, and secret key
+          through the NETBIRD_BACKUP_S3_* environment variables.
+
+    - name: Check that the AWS CLI is installed
+      ansible.builtin.command:
+        argv:
+          - aws
+          - --version
+      changed_when: false
+
+    - name: Check for the NetBird Compose file
+      ansible.builtin.stat:
+        path: "{{ netbird_install_dir }}/docker-compose.yml"
+      register: netbird_compose_file
+
+    - name: Check for locally saved NetBird credentials
+      ansible.builtin.stat:
+        path: "{{ netbird_credentials_dir }}/admin.pat"
+      register: netbird_admin_pat
+
+    - name: Require an initialized NetBird installation
+      ansible.builtin.assert:
+        that:
+          - netbird_compose_file.stat.exists
+          - netbird_admin_pat.stat.exists
+        fail_msg: >-
+          NetBird's Compose file or local admin PAT is missing. Run the
+          management setup before creating this backup.
+
+    - name: Create a private local backup directory
+      ansible.builtin.file:
+        path: "{{ netbird_backup_local_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Create and upload the NetBird backup
+      block:
+        - name: Create a private staging directory
+          ansible.builtin.tempfile:
+            path: /var/tmp
+            prefix: netbird-backup-
+            state: directory
+          register: netbird_backup_temp
+
+        - name: Set staging directory permissions
+          ansible.builtin.file:
+            path: "{{ netbird_backup_temp.path }}"
+            state: directory
+            owner: root
+            group: root
+            mode: "0700"
+
+        - name: Create backup payload directories
+          ansible.builtin.file:
+            path: "{{ netbird_backup_temp.path }}/payload/{{ item }}"
+            state: directory
+            owner: root
+            group: root
+            mode: "0700"
+          loop:
+            - install
+            - netbird_data
+            - credentials
+
+        - name: Capture NetBird files and database consistently
+          block:
+            - name: Stop NetBird services
+              ansible.builtin.command:
+                argv:
+                  - docker
+                  - compose
+                  - stop
+              args:
+                chdir: "{{ netbird_install_dir }}"
+              changed_when: true
+
+            - name: Copy NetBird installation files into the backup
+              ansible.builtin.copy:
+                src: "{{ netbird_install_dir }}/"
+                dest: "{{ netbird_backup_temp.path }}/payload/install/"
+                remote_src: true
+                mode: preserve
+
+            - name: Copy local NetBird credentials into the backup
+              ansible.builtin.copy:
+                src: "{{ netbird_credentials_dir }}/"
+                dest: "{{ netbird_backup_temp.path }}/payload/credentials/"
+                remote_src: true
+                mode: preserve
+
+            - name: Copy the NetBird data volume into the backup
+              ansible.builtin.command:
+                argv:
+                  - docker
+                  - compose
+                  - cp
+                  - -a
+                  - netbird-server:/var/lib/netbird/.
+                  - "{{ netbird_backup_temp.path }}/payload/netbird_data/"
+              args:
+                chdir: "{{ netbird_install_dir }}"
+              changed_when: true
+
+          always:
+            - name: Start NetBird services after the backup copy
+              ansible.builtin.command:
+                argv:
+                  - docker
+                  - compose
+                  - start
+              args:
+                chdir: "{{ netbird_install_dir }}"
+              changed_when: true
+
+        - name: Create a compressed backup archive
+          ansible.builtin.command:
+            argv:
+              - tar
+              - -czf
+              - "{{ netbird_backup_local_dir }}/{{ netbird_backup_filename }}"
+              - -C
+              - "{{ netbird_backup_temp.path }}/payload"
+              - .
+          changed_when: true
+
+        - name: Restrict backup archive permissions
+          ansible.builtin.file:
+            path: "{{ netbird_backup_local_dir }}/{{ netbird_backup_filename }}"
+            owner: root
+            group: root
+            mode: "0600"
+
+        - name: Calculate the backup checksum
+          ansible.builtin.stat:
+            path: "{{ netbird_backup_local_dir }}/{{ netbird_backup_filename }}"
+            checksum_algorithm: sha256
+          register: netbird_backup_archive
+
+        - name: Save the backup checksum
+          ansible.builtin.copy:
+            content: "{{ netbird_backup_archive.stat.checksum }}  {{ netbird_backup_filename }}\n"
+            dest: "{{ netbird_backup_local_dir }}/{{ netbird_backup_filename }}.sha256"
+            owner: root
+            group: root
+            mode: "0600"
+
+        - name: Upload the backup and checksum
+          ansible.builtin.command:
+            argv:
+              - aws
+              - s3
+              - cp
+              - "{{ item.source }}"
+              - "{{ netbird_backup_s3_object }}{{ item.suffix }}"
+              - --endpoint-url
+              - "{{ netbird_backup_s3_endpoint }}"
+              - --region
+              - "{{ netbird_backup_s3_region }}"
+              - --no-progress
+          environment:
+            AWS_ACCESS_KEY_ID: "{{ netbird_backup_s3_access_key }}"
+            AWS_SECRET_ACCESS_KEY: "{{ netbird_backup_s3_secret_key }}"
+            AWS_DEFAULT_REGION: "{{ netbird_backup_s3_region }}"
+            AWS_EC2_METADATA_DISABLED: "true"
+          loop:
+            - source: "{{ netbird_backup_local_dir }}/{{ netbird_backup_filename }}"
+              suffix: ""
+            - source: "{{ netbird_backup_local_dir }}/{{ netbird_backup_filename }}.sha256"
+              suffix: ".sha256"
+          loop_control:
+            label: "{{ item.source | basename }}"
+          no_log: true
+          changed_when: true
+
+        - name: Report the uploaded backup location
+          ansible.builtin.debug:
+            msg: "Uploaded NetBird backup to {{ netbird_backup_s3_object }}"
+
+      always:
+        - name: Remove temporary backup staging files
+          ansible.builtin.file:
+            path: "{{ netbird_backup_temp.path }}"
+            state: absent
+          when: netbird_backup_temp.path is defined

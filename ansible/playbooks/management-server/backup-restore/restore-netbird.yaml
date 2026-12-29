@@ -1,0 +1,284 @@
+---
+- name: Restore NetBird from S3-compatible storage
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  become: true
+
+  vars:
+    netbird_install_dir: /opt/netbird
+    netbird_credentials_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/netbird"
+    netbird_backup_s3_endpoint: "{{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_ENDPOINT') }}"
+    netbird_backup_s3_region: "{{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_REGION') }}"
+    netbird_backup_s3_bucket: "{{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_BUCKET') }}"
+    netbird_backup_s3_access_key: "{{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_ACCESS_KEY') }}"
+    netbird_backup_s3_secret_key: "{{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_SECRET_KEY') }}"
+    netbird_restore_s3_key: "{{ lookup('ansible.builtin.env', 'NETBIRD_RESTORE_S3_KEY') }}"
+    netbird_restore_confirm: false
+
+  tasks:
+    - name: Require explicit restore confirmation
+      ansible.builtin.assert:
+        that:
+          - netbird_restore_confirm | bool
+        fail_msg: >-
+          Restore overwrites NetBird state. Review the selected backup, then
+          rerun with -e netbird_restore_confirm=true to confirm.
+
+    - name: Require S3-compatible storage settings
+      ansible.builtin.assert:
+        that:
+          - netbird_backup_s3_endpoint | length > 0
+          - netbird_backup_s3_region | length > 0
+          - netbird_backup_s3_bucket | length > 0
+          - netbird_backup_s3_access_key | length > 0
+          - netbird_backup_s3_secret_key | length > 0
+          - netbird_restore_s3_key | length > 0
+        fail_msg: >-
+          Provide S3 settings and the exact backup object key through the
+          NETBIRD_BACKUP_S3_* and NETBIRD_RESTORE_S3_KEY environment variables.
+
+    - name: Check that the AWS CLI is installed
+      ansible.builtin.command:
+        argv:
+          - aws
+          - --version
+      changed_when: false
+
+    - name: Check that Docker Compose is available
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - version
+      changed_when: false
+
+    - name: Check for an existing NetBird installation directory
+      ansible.builtin.stat:
+        path: "{{ netbird_install_dir }}"
+      register: netbird_existing_install_dir
+
+    - name: Check for existing local NetBird credentials
+      ansible.builtin.stat:
+        path: "{{ netbird_credentials_dir }}"
+      register: netbird_existing_credentials
+
+    - name: Check for existing NetBird containers
+      ansible.builtin.command:
+        argv:
+          - docker
+          - ps
+          - -aq
+          - --filter
+          - name=netbird-server
+      register: netbird_existing_containers
+      changed_when: false
+
+    - name: Check for existing NetBird Docker volumes
+      ansible.builtin.command:
+        argv:
+          - docker
+          - volume
+          - ls
+          - --quiet
+          - --filter
+          - name=netbird
+      register: netbird_existing_volumes
+      changed_when: false
+
+    - name: Require a clean target host
+      ansible.builtin.assert:
+        that:
+          - not netbird_existing_install_dir.stat.exists
+          - not netbird_existing_credentials.stat.exists
+          - netbird_existing_containers.stdout | length == 0
+          - netbird_existing_volumes.stdout | length == 0
+        fail_msg: >-
+          Restore is limited to a clean target without an existing NetBird
+          installation directory, credentials, containers, or Docker volumes.
+
+    - name: Download and restore the selected backup
+      block:
+        - name: Create a private restore staging directory
+          ansible.builtin.tempfile:
+            path: /var/tmp
+            prefix: netbird-restore-
+            state: directory
+          register: netbird_restore_temp
+
+        - name: Set restore staging directory permissions
+          ansible.builtin.file:
+            path: "{{ netbird_restore_temp.path }}"
+            state: directory
+            owner: root
+            group: root
+            mode: "0700"
+
+        - name: Download the backup archive from S3
+          ansible.builtin.command:
+            argv:
+              - aws
+              - s3
+              - cp
+              - "s3://{{ netbird_backup_s3_bucket }}/{{ netbird_restore_s3_key }}"
+              - "{{ netbird_restore_temp.path }}/netbird-restore.tar.gz"
+              - --endpoint-url
+              - "{{ netbird_backup_s3_endpoint }}"
+              - --region
+              - "{{ netbird_backup_s3_region }}"
+              - --no-progress
+          environment:
+            AWS_ACCESS_KEY_ID: "{{ netbird_backup_s3_access_key }}"
+            AWS_SECRET_ACCESS_KEY: "{{ netbird_backup_s3_secret_key }}"
+            AWS_DEFAULT_REGION: "{{ netbird_backup_s3_region }}"
+            AWS_EC2_METADATA_DISABLED: "true"
+          no_log: true
+          changed_when: true
+
+        - name: Download the backup checksum from S3
+          ansible.builtin.command:
+            argv:
+              - aws
+              - s3
+              - cp
+              - "s3://{{ netbird_backup_s3_bucket }}/{{ netbird_restore_s3_key }}.sha256"
+              - "{{ netbird_restore_temp.path }}/netbird-restore.tar.gz.sha256"
+              - --endpoint-url
+              - "{{ netbird_backup_s3_endpoint }}"
+              - --region
+              - "{{ netbird_backup_s3_region }}"
+              - --no-progress
+          environment:
+            AWS_ACCESS_KEY_ID: "{{ netbird_backup_s3_access_key }}"
+            AWS_SECRET_ACCESS_KEY: "{{ netbird_backup_s3_secret_key }}"
+            AWS_DEFAULT_REGION: "{{ netbird_backup_s3_region }}"
+            AWS_EC2_METADATA_DISABLED: "true"
+          no_log: true
+          changed_when: true
+
+        - name: Calculate the downloaded backup checksum
+          ansible.builtin.stat:
+            path: "{{ netbird_restore_temp.path }}/netbird-restore.tar.gz"
+            checksum_algorithm: sha256
+          register: netbird_restore_archive
+
+        - name: Read the expected backup checksum
+          ansible.builtin.slurp:
+            src: "{{ netbird_restore_temp.path }}/netbird-restore.tar.gz.sha256"
+          register: netbird_restore_expected_checksum
+
+        - name: Verify the backup archive checksum
+          ansible.builtin.assert:
+            that:
+              - >-
+                (netbird_restore_expected_checksum.content | b64decode | trim | split())[0]
+                == netbird_restore_archive.stat.checksum
+            fail_msg: The downloaded backup archive failed its SHA-256 checksum check.
+
+        - name: Create the extraction directory
+          ansible.builtin.file:
+            path: "{{ netbird_restore_temp.path }}/extracted"
+            state: directory
+            owner: root
+            group: root
+            mode: "0700"
+
+        - name: Extract the backup archive
+          ansible.builtin.unarchive:
+            src: "{{ netbird_restore_temp.path }}/netbird-restore.tar.gz"
+            dest: "{{ netbird_restore_temp.path }}/extracted"
+            remote_src: true
+
+        - name: Check the backup contains the expected installation files
+          ansible.builtin.stat:
+            path: "{{ netbird_restore_temp.path }}/extracted/{{ item }}"
+          loop:
+            - install/docker-compose.yml
+            - netbird_data
+            - credentials/admin.pat
+          register: netbird_restore_contents
+
+        - name: Require a complete NetBird backup
+          ansible.builtin.assert:
+            that:
+              - netbird_restore_contents.results | map(attribute='stat.exists') | min
+            fail_msg: >-
+              The selected archive does not contain the Compose file, NetBird data,
+              and local admin PAT required for restore.
+
+        - name: Create the NetBird installation directory
+          ansible.builtin.file:
+            path: "{{ netbird_install_dir }}"
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Restore NetBird installation files
+          ansible.builtin.copy:
+            src: "{{ netbird_restore_temp.path }}/extracted/install/"
+            dest: "{{ netbird_install_dir }}/"
+            remote_src: true
+            mode: preserve
+
+        - name: Create the NetBird credentials directory
+          ansible.builtin.file:
+            path: "{{ netbird_credentials_dir }}"
+            state: directory
+            owner: root
+            group: root
+            mode: "0700"
+
+        - name: Restore local NetBird credentials
+          ansible.builtin.copy:
+            src: "{{ netbird_restore_temp.path }}/extracted/credentials/"
+            dest: "{{ netbird_credentials_dir }}/"
+            remote_src: true
+            mode: preserve
+
+        - name: Create the NetBird container without starting it
+          ansible.builtin.command:
+            argv:
+              - docker
+              - compose
+              - create
+              - --no-deps
+              - netbird-server
+          args:
+            chdir: "{{ netbird_install_dir }}"
+          changed_when: true
+
+        - name: Restore the NetBird database and state files
+          ansible.builtin.command:
+            argv:
+              - docker
+              - compose
+              - cp
+              - -a
+              - "{{ netbird_restore_temp.path }}/extracted/netbird_data/."
+              - netbird-server:/var/lib/netbird/
+          args:
+            chdir: "{{ netbird_install_dir }}"
+          changed_when: true
+
+        - name: Start the restored NetBird installation
+          ansible.builtin.command:
+            argv:
+              - docker
+              - compose
+              - up
+              - -d
+          args:
+            chdir: "{{ netbird_install_dir }}"
+          changed_when: true
+
+        - name: Report the restored backup
+          ansible.builtin.debug:
+            msg: "Restored NetBird from s3://{{ netbird_backup_s3_bucket }}/{{ netbird_restore_s3_key }}"
+
+      always:
+        - name: Remove temporary restore files
+          ansible.builtin.file:
+            path: "{{ netbird_restore_temp.path }}"
+            state: absent
+          when: netbird_restore_temp.path is defined
