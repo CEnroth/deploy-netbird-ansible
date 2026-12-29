@@ -11,6 +11,8 @@
     docker_apt_key_url: "https://download.docker.com/linux/ubuntu/gpg"
     docker_apt_key_path: "/etc/apt/keyrings/docker.asc"
     docker_apt_repository: "https://download.docker.com/linux/ubuntu"
+    docker_rpm_repository_url: "https://download.docker.com/linux/rhel/docker-ce.repo"
+    docker_rpm_repository_path: "/etc/yum.repos.d/docker-ce.repo"
     docker_packages:
       - docker-ce
       - docker-ce-cli
@@ -19,6 +21,18 @@
       - docker-compose-plugin
 
   pre_tasks:
+    - name: Require Ubuntu 26.04 or Rocky Linux 10
+      ansible.builtin.assert:
+        that:
+          - >-
+            (ansible_facts['distribution'] == 'Ubuntu'
+            and ansible_facts['distribution_major_version'] == '26')
+            or
+            (ansible_facts['distribution'] == 'Rocky'
+            and ansible_facts['distribution_major_version'] == '10')
+        fail_msg: >-
+          This playbook supports Ubuntu 26.04 and Rocky Linux 10.
+
     - name: Wait for cloud-init to finish
       ansible.builtin.command:
         argv:
@@ -28,66 +42,106 @@
       changed_when: false
 
   tasks:
-    - name: Install Docker repository prerequisites
-      ansible.builtin.apt:
-        name:
-          - ca-certificates
-          - curl
-          - jq
-          - python3-debian
-        state: present
-        update_cache: true
+    - name: Install Docker on Ubuntu 26
+      when:
+        - ansible_facts['distribution'] == 'Ubuntu'
+        - ansible_facts['distribution_major_version'] == '26'
+      block:
+        - name: Install Docker repository prerequisites
+          ansible.builtin.apt:
+            name:
+              - ca-certificates
+              - curl
+              - jq
+              - python3-debian
+            state: present
+            update_cache: true
 
-    - name: Create APT keyring directory
-      ansible.builtin.file:
-        path: /etc/apt/keyrings
-        state: directory
-        owner: root
-        group: root
-        mode: "0755"
+        - name: Create APT keyring directory
+          ansible.builtin.file:
+            path: /etc/apt/keyrings
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
 
-    - name: Download Docker repository signing key
-      ansible.builtin.get_url:
-        url: "{{ docker_apt_key_url }}"
-        dest: "{{ docker_apt_key_path }}"
-        owner: root
-        group: root
-        mode: "0644"
+        - name: Download Docker repository signing key
+          ansible.builtin.get_url:
+            url: "{{ docker_apt_key_url }}"
+            dest: "{{ docker_apt_key_path }}"
+            owner: root
+            group: root
+            mode: "0644"
 
-    - name: Get Debian package architecture
-      ansible.builtin.command:
-        argv:
-          - dpkg
-          - --print-architecture
-      register: docker_architecture
-      changed_when: false
+        - name: Get Debian package architecture
+          ansible.builtin.command:
+            argv:
+              - dpkg
+              - --print-architecture
+          register: docker_architecture
+          changed_when: false
 
-    - name: Configure Docker APT repository
-      ansible.builtin.deb822_repository:
-        name: docker
-        types: deb
-        uris: "{{ docker_apt_repository }}"
-        suites: "{{ ansible_facts['distribution_release'] }}"
-        components: stable
-        architectures: "{{ docker_architecture.stdout }}"
-        signed_by: "{{ docker_apt_key_path }}"
-        state: present
+        - name: Configure Docker APT repository
+          ansible.builtin.deb822_repository:
+            name: docker
+            types: deb
+            uris: "{{ docker_apt_repository }}"
+            suites: "{{ ansible_facts['distribution_release'] }}"
+            components: stable
+            architectures: "{{ docker_architecture.stdout }}"
+            signed_by: "{{ docker_apt_key_path }}"
+            state: present
 
-    - name: Refresh APT cache after configuring Docker repository
-      ansible.builtin.command:
-        argv:
-          - apt-get
-          - update
-      register: docker_apt_update
-      changed_when: false
-      retries: 5
-      delay: 10
-      until: docker_apt_update.rc == 0
+        - name: Refresh APT cache after configuring Docker repository
+          ansible.builtin.command:
+            argv:
+              - apt-get
+              - update
+          register: docker_apt_update
+          changed_when: false
+          retries: 5
+          delay: 10
+          until: docker_apt_update.rc == 0
 
-    - name: Install Docker Engine and Compose plugin
-      ansible.builtin.apt:
-        name: "{{ docker_packages }}"
-        state: present
+        - name: Install Docker Engine and Compose plugin
+          ansible.builtin.apt:
+            name: "{{ docker_packages }}"
+            state: present
+
+    - name: Install Docker on Rocky Linux 10
+      when:
+        - ansible_facts['distribution'] == 'Rocky'
+        - ansible_facts['distribution_major_version'] == '10'
+      block:
+        - name: Install Docker repository prerequisites
+          ansible.builtin.dnf5:
+            name:
+              - ca-certificates
+              - curl
+              - jq
+            state: present
+            update_cache: true
+
+        - name: Ensure the DNF repository directory exists
+          ansible.builtin.file:
+            path: /etc/yum.repos.d
+            state: directory
+            owner: root
+            group: root
+            mode: "0755"
+
+        - name: Download the official Docker RHEL repository definition
+          ansible.builtin.get_url:
+            url: "{{ docker_rpm_repository_url }}"
+            dest: "{{ docker_rpm_repository_path }}"
+            owner: root
+            group: root
+            mode: "0644"
+
+        - name: Install Docker Engine and Compose plugin
+          ansible.builtin.dnf5:
+            name: "{{ docker_packages }}"
+            state: present
 
     - name: Enable and start Docker
       ansible.builtin.service:

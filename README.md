@@ -21,6 +21,11 @@ sudo env \
 
 ## CI validation
 
+The management-server prerequisite playbook supports Ubuntu 26.04 and Rocky
+Linux 10. It configures Docker's APT repository on Ubuntu and the official
+Docker RHEL repository using DNF5 on Rocky; Rocky requires ansible-core 2.15
+or newer.
+
 GitHub Actions runs YAML and Ansible linting, syntax-checks every playbook,
 expands the management and route-peer playbooks, and runs an offline Ansible
 test for configuration loading and group/key references. It does not apply
