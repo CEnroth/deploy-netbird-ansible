@@ -1,5 +1,6 @@
 ---
-# These active groups are referenced by networks.yml and setup_keys.yml.
+# develop-route-peers is used by setup_keys.yml.
+# netbird-users is available for future user, policy, and network configuration.
 netbird_groups:
   - name: netbird-users
     state: present

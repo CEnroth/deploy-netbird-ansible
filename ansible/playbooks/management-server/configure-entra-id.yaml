@@ -6,7 +6,6 @@
   become: true
 
   vars:
-    netbird_domain: "vpn.ace.enroth.nu"
     netbird_pat_file: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/netbird/admin.pat"
     netbird_api_url: "https://{{ netbird_domain }}"
     netbird_api_token: "{{ lookup('ansible.builtin.file', netbird_pat_file) | trim }}"

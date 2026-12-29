@@ -6,7 +6,7 @@
   become: true
 
   vars:
-    netbird_management_url: "https://vpn.ace.enroth.nu:443"
+    netbird_management_url: "https://{{ netbird_domain }}:443"
     netbird_route_peer_setup_key: "{{ lookup('ansible.builtin.env', 'ROUTE_PEER_SETUP_KEY') }}"
     netbird_apt_key_url: "https://pkgs.netbird.io/debian/public.key"
     netbird_apt_key_armor_path: /usr/share/keyrings/netbird-archive-keyring.asc
@@ -100,28 +100,29 @@
       delay: 10
       until: netbird_apt_update.rc == 0
 
-    - name: Check that APT can see the NetBird package
+    - name: Check that APT has the pinned NetBird package version
       ansible.builtin.command:
         argv:
           - apt-cache
-          - policy
-          - netbird
-      register: netbird_apt_package_policy
+          - show
+          - "netbird={{ netbird_version }}"
+      register: netbird_apt_pinned_package
       changed_when: false
+      failed_when: false
 
-    - name: Require a NetBird package candidate
+    - name: Require the pinned NetBird package version
       ansible.builtin.assert:
         that:
-          - "'Candidate:' in netbird_apt_package_policy.stdout"
-          - "'Candidate: (none)' not in netbird_apt_package_policy.stdout"
+          - netbird_apt_pinned_package.rc == 0
+          - "'Version: ' ~ netbird_version in netbird_apt_pinned_package.stdout"
         fail_msg: >-
-          APT has no NetBird package candidate after refreshing the configured
-          repository. apt-cache policy output:
-          {{ netbird_apt_package_policy.stdout }}
+          APT does not have the pinned NetBird version {{ netbird_version }}
+          available. apt-cache show output:
+          {{ netbird_apt_pinned_package.stdout }}
 
     - name: Install the NetBird client
       ansible.builtin.apt:
-        name: netbird
+        name: "netbird={{ netbird_version }}"
         state: present
 
     - name: Enable and start the NetBird service

@@ -1,37 +1,12 @@
 ---
-# Networks combine routers with IP/CIDR or domain resources.
-# Router peer_groups and resource groups are resolved by name.
-netbird_networks:
-  - name: private-ranges
-    description: RFC1918 private address ranges
-    routers:
-      - peer_groups:
-          - develop-route-peers
-        metric: 100
-        masquerade: true
-        enabled: true
-    resources:
-      - address: 10.0.0.0/8
-        name: rfc1918-10
-        enabled: true
-        groups:
-          - netbird-users
-      - address: 172.16.0.0/12
-        name: rfc1918-172
-        enabled: true
-        groups:
-          - netbird-users
-      - address: 192.168.0.0/16
-        name: rfc1918-192
-        enabled: true
-        groups:
-          - netbird-users
-    state: present
+# No network routes are managed by default.
+netbird_networks: []
 
-# Domain-routing template:
+# Example network. Replace the sample CIDR with only the required subnet.
 #
-#   - name: internal-services
-#     description: Route traffic to internal DNS names
+# netbird_networks:
+#   - name: internal-network
+#     description: Example route to an internal subnet
 #     routers:
 #       - peer_groups:
 #           - develop-route-peers
@@ -39,8 +14,8 @@ netbird_networks:
 #         masquerade: true
 #         enabled: true
 #     resources:
-#       - address: internal.example.com
-#         name: internal-portal
+#       - address: 10.1.0.0/24
+#         name: internal-subnet
 #         enabled: true
 #         groups:
 #           - netbird-users

@@ -39,15 +39,18 @@ jobs:
         run: |
           find ansible/playbooks -type f \( -name '*.yml' -o -name '*.yaml' \) -print0 |
             sort -z |
-            xargs -0 -r -n1 ansible-playbook --syntax-check --inventory localhost,
-          ansible-playbook --syntax-check --inventory localhost, tests/validate-configuration.yml
+            xargs -0 -r -n1 ansible-playbook --syntax-check \
+              --inventory ansible/inventory/hosts.yml
+          ansible-playbook --syntax-check --inventory ansible/inventory/hosts.yml \
+            tests/validate-configuration.yml
 
       - name: Expand management and route-peer playbooks
         run: |
-          ansible-playbook --list-tasks --inventory localhost, \
+          ansible-playbook --list-tasks --inventory ansible/inventory/hosts.yml \
             ansible/playbooks/management-server/management.yaml
-          ansible-playbook --list-tasks --inventory localhost, \
+          ansible-playbook --list-tasks --inventory ansible/inventory/hosts.yml \
             ansible/playbooks/route-peer-server/route-peer.yaml
 
       - name: Run offline Ansible configuration checks
-        run: ansible-playbook --inventory localhost, tests/validate-configuration.yml
+        run: ansible-playbook --inventory ansible/inventory/hosts.yml \
+          tests/validate-configuration.yml

@@ -5,11 +5,17 @@ The management-server playbooks support Ubuntu 26.04 and Rocky Linux 10.
 the official Docker RHEL repository using DNF5 on Rocky. Rocky requires
 `ansible-core` 2.15 or newer.
 
+Set the domain, initial admin identity, Let's Encrypt email, and NetBird
+version in `ansible/inventory/group_vars/all.yml` before deployment. The
+committed values are examples. Secrets remain environment-supplied until the
+planned Vault integration. When changing `netbird_version`, update the pinned
+installer checksum in the same file.
+
 Run the complete deployment from the repository root with:
 
 ```bash
 sudo --preserve-env=NETBIRD_ADMIN_PASSWORD ansible-playbook \
-  -i localhost, -c local \
+  -i ansible/inventory/hosts.yml \
   -e ansible_python_interpreter=/usr/bin/python3 \
   ansible/playbooks/management-server/management.yaml
 ```
@@ -26,7 +32,7 @@ Configuration templates and the complete file map are in
 be removed. Review a preview before applying:
 
 ```bash
-sudo ansible-playbook -i localhost, -c local \
+sudo ansible-playbook -i ansible/inventory/hosts.yml \
   -e ansible_python_interpreter=/usr/bin/python3 \
   -e commit=false \
   ansible/playbooks/management-server/configure-netbird.yaml
@@ -36,10 +42,17 @@ No sample users or access policies are active by default. Add real user and
 policy entries from the templates before applying; creating users may send
 invitations. User groups are auto-assigned to peers enrolled by each user.
 
+The default network configuration is empty. Uncomment and adapt the template
+in `ansible/configuration/networks.yml` only for the specific subnets required.
+
 `setup_keys.yml` is the source of truth for setup keys. Keep the two
 `netbird_route_peer_names` entries aligned with the route-peer setup-key files.
 The management playbook preserves an existing key file; remove only the
-corresponding file and rerun management to rotate that peer's key.
+corresponding file and rerun management to rotate that peer's key. Setup keys
+expire 24 hours after creation. The first management run after this change
+rotates the existing keys once; distribute the newly saved key files and
+invalidate any copies of the old keys. To renew an expired key later, remove
+its local key file and rerun management.
 
 ## CI
 

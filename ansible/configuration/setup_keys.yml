@@ -8,13 +8,13 @@ netbird_route_peer_names:
 netbird_setup_keys:
   - name: "{{ netbird_route_peer_names[0] }}-bootstrap"
     key_type: one-off
-    expires_in: 0
+    expires_in: 86400
     auto_groups:
       - develop-route-peers
     state: present
   - name: "{{ netbird_route_peer_names[1] }}-bootstrap"
     key_type: one-off
-    expires_in: 0
+    expires_in: 86400
     auto_groups:
       - develop-route-peers
     state: present
@@ -23,7 +23,7 @@ netbird_setup_keys:
 #
 # - name: linux-workstations
 #   key_type: reusable
-#   expires_in: 604800  # seconds; 0 means no expiry
+#   expires_in: 86400  # seconds; 24 hours
 #   usage_limit: 0      # unlimited for reusable keys
 #   ephemeral: false
 #   auto_groups:

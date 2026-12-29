@@ -33,6 +33,15 @@
         fail_msg: >-
           This playbook supports Ubuntu 26.04 and Rocky Linux 10.
 
+    - name: Check whether cloud-init is installed
+      ansible.builtin.command:
+        argv:
+          - cloud-init
+          - --version
+      register: cloud_init_check
+      changed_when: false
+      failed_when: false
+
     - name: Wait for cloud-init to finish
       ansible.builtin.command:
         argv:
@@ -40,6 +49,7 @@
           - status
           - --wait
       changed_when: false
+      when: cloud_init_check.rc == 0
 
   tasks:
     - name: Install Docker on Ubuntu 26

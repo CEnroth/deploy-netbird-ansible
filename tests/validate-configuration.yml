@@ -49,6 +49,10 @@
         that:
           - netbird_route_peer_names | length == 2
           - netbird_route_peer_names | unique | length == 2
+          - >-
+            netbird_setup_keys
+            | selectattr('expires_in', 'equalto', 86400)
+            | list | length == netbird_setup_keys | length
           - _declared_route_peer_key_names == _expected_route_peer_key_names
           - _network_group_references | difference(_declared_group_names) | length == 0
           - _setup_key_group_references | difference(_declared_group_names) | length == 0

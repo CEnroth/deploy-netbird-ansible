@@ -40,8 +40,9 @@ those keys on later management runs.
 Users in `access_control/users.yml` are managed by the repository's user tasks,
 not by strict reconciliation in the configure role. Their `groups` field is
 optional and assigns peer auto-groups when supplied; no sample user is active
-by default. The `netbird-users` group remains active because the configured
-private network resources are assigned to it.
+by default. The default `netbird_networks` list is empty; add only the routes
+and CIDRs that are actually required. The `netbird-users` group is available
+for future user, policy, and network configuration.
 
 `access_control/policies.yml` is an empty list until an explicit policy is
 added. With strict mode, applying it removes policies not declared there.

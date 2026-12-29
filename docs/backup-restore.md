@@ -25,7 +25,7 @@ Run a backup from the repository root:
 
 ```bash
 sudo --preserve-env=NETBIRD_BACKUP_S3_ENDPOINT,NETBIRD_BACKUP_S3_REGION,NETBIRD_BACKUP_S3_BUCKET,NETBIRD_BACKUP_S3_PREFIX,NETBIRD_BACKUP_S3_ACCESS_KEY,NETBIRD_BACKUP_S3_SECRET_KEY \
-  ansible-playbook -i localhost, -c local \
+  ansible-playbook -i ansible/inventory/hosts.yml \
   ansible/playbooks/management-server/backup-restore/backup-netbird.yaml
 ```
 
@@ -36,7 +36,7 @@ exact archive object key, including its prefix, then explicitly confirm:
 
 ```bash
 sudo --preserve-env=NETBIRD_BACKUP_S3_ENDPOINT,NETBIRD_BACKUP_S3_REGION,NETBIRD_BACKUP_S3_BUCKET,NETBIRD_BACKUP_S3_ACCESS_KEY,NETBIRD_BACKUP_S3_SECRET_KEY,NETBIRD_RESTORE_S3_KEY \
-  ansible-playbook -i localhost, -c local \
+  ansible-playbook -i ansible/inventory/hosts.yml \
   -e netbird_restore_confirm=true \
   ansible/playbooks/management-server/backup-restore/restore-netbird.yaml
 ```
@@ -76,3 +76,11 @@ image version.
    them.
 
 Back up and restore an external PostgreSQL database separately.
+
+## Future: Local backup retention
+
+The backup playbook currently keeps every local archive under
+`/var/backups/netbird`; it does not prune old backups. Add a configurable
+retention policy and disk-space monitoring before relying on repeated scheduled
+backups. Prune local archives only after the S3 upload and checksum upload both
+succeed, and test that the policy never removes the newest usable backup.

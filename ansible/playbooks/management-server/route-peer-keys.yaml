@@ -5,11 +5,11 @@
   become: true
 
   vars:
-    netbird_domain: "vpn.ace.enroth.nu"
     netbird_api_url: "https://{{ netbird_domain }}"
     netbird_pat_file: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/netbird/admin.pat"
     netbird_api_token: "{{ lookup('ansible.builtin.file', netbird_pat_file) | trim }}"
     route_peer_setup_keys_config: "{{ playbook_dir }}/../../configuration/setup_keys.yml"
+    route_peer_setup_keys_ttl_marker: "{{ netbird_pat_file | dirname }}/.route-peer-setup-keys-24h-v1"
 
   pre_tasks:
     - name: Load route-peer setup key configuration
@@ -73,14 +73,25 @@
         label: "{{ item }}"
       register: route_peer_setup_key_files
 
-    - name: Select route-peers missing a setup key file
-      ansible.builtin.set_fact:
-        route_peer_names_missing: >-
-          {{ route_peer_setup_key_files.results
-          | selectattr('stat.exists', 'equalto', false)
-          | map(attribute='item') | list }}
+    - name: Check whether route-peer keys have been migrated to 24-hour expiry
+      ansible.builtin.stat:
+        path: "{{ route_peer_setup_keys_ttl_marker }}"
+      register: route_peer_setup_keys_ttl_migration
 
-    - name: Remove any previous setup key for a route-peer with no key file
+    - name: Initialize route-peers requiring a new setup key
+      ansible.builtin.set_fact:
+        route_peer_names_missing: []
+
+    - name: Select route-peers missing a key file or requiring the one-time expiry migration
+      ansible.builtin.set_fact:
+        route_peer_names_missing: "{{ route_peer_names_missing + [item.item] }}"
+      loop: "{{ route_peer_setup_key_files.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when:
+        - not item.stat.exists or not route_peer_setup_keys_ttl_migration.stat.exists
+
+    - name: Remove any previous setup key for a route-peer requiring a new key
       community.ansible_netbird.netbird_setup_key:
         api_url: "{{ netbird_api_url }}"
         api_token: "{{ netbird_api_token }}"
@@ -92,13 +103,13 @@
       no_log: true
       when: route_peer_names_missing | length > 0
 
-    - name: Create one-off setup keys for route-peers with no key file
+    - name: Create one-off setup keys for route-peers requiring new keys
       community.ansible_netbird.netbird_setup_key:
         api_url: "{{ netbird_api_url }}"
         api_token: "{{ netbird_api_token }}"
         name: "{{ item }}-bootstrap"
         key_type: one-off
-        expires_in: 0
+        expires_in: 86400
         auto_groups:
           - "{{ route_peer_group.group.id }}"
         state: present
@@ -143,3 +154,11 @@
       loop: "{{ route_peer_names }}"
       loop_control:
         label: "{{ item }}"
+
+    - name: Mark route-peer keys as migrated to 24-hour expiry
+      ansible.builtin.file:
+        path: "{{ route_peer_setup_keys_ttl_marker }}"
+        state: touch
+        owner: root
+        group: root
+        mode: "0600"
