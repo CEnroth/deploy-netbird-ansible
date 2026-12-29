@@ -5,16 +5,16 @@ The management-server playbooks support Ubuntu 26.04 and Rocky Linux 10.
 the official Docker RHEL repository using DNF5 on Rocky. Rocky requires
 `ansible-core` 2.15 or newer.
 
-Set the domain, initial admin identity, Let's Encrypt email, and NetBird
-version in `ansible/inventory/group_vars/all.yml` before deployment. The
-committed values are examples. Secrets remain environment-supplied until the
-planned Vault integration. When changing `netbird_version`, update the pinned
-installer checksum in the same file.
+Set `NETBIRD_DOMAIN`, `NETBIRD_ADMIN_EMAIL`, `NETBIRD_ADMIN_NAME`,
+`NETBIRD_LETSENCRYPT_EMAIL`, `NETBIRD_VERSION`, and
+`NETBIRD_INSTALLER_CHECKSUM` in the environment before deployment. Keep the
+version and checksum aligned. These inputs are environment-based now so a
+future Vault integration can inject them without changing the playbooks.
 
 Run the complete deployment from the repository root with:
 
 ```bash
-sudo --preserve-env=NETBIRD_ADMIN_PASSWORD ansible-playbook \
+sudo --preserve-env=NETBIRD_DOMAIN,NETBIRD_ADMIN_EMAIL,NETBIRD_ADMIN_NAME,NETBIRD_LETSENCRYPT_EMAIL,NETBIRD_VERSION,NETBIRD_INSTALLER_CHECKSUM,NETBIRD_ADMIN_PASSWORD ansible-playbook \
   -i ansible/inventory/hosts.yml \
   -e ansible_python_interpreter=/usr/bin/python3 \
   ansible/playbooks/management-server/management.yaml
@@ -32,7 +32,7 @@ Configuration templates and the complete file map are in
 be removed. Review a preview before applying:
 
 ```bash
-sudo ansible-playbook -i ansible/inventory/hosts.yml \
+sudo --preserve-env=NETBIRD_DOMAIN ansible-playbook -i ansible/inventory/hosts.yml \
   -e ansible_python_interpreter=/usr/bin/python3 \
   -e commit=false \
   ansible/playbooks/management-server/configure-netbird.yaml

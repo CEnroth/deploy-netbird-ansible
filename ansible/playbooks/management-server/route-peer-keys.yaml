@@ -23,6 +23,7 @@
     - name: Validate the two route-peer names
       ansible.builtin.assert:
         that:
+          - netbird_domain | length > 0
           - route_peer_names | length == 2
           - route_peer_names | unique | length == 2
           - >-
@@ -30,8 +31,8 @@
             | select('match', '^[A-Za-z0-9][A-Za-z0-9._-]*$')
             | list | length == 2
         fail_msg: >-
-          Set exactly two unique route-peer names containing only letters,
-          numbers, dots, underscores, and hyphens.
+          Export NETBIRD_DOMAIN and set exactly two unique route-peer names
+          containing only letters, numbers, dots, underscores, and hyphens.
 
     - name: Check for the saved NetBird PAT
       ansible.builtin.stat:

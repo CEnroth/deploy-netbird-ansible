@@ -1,7 +1,7 @@
-netbird_domain: "vpn.example.com"
-netbird_admin_email: "admin@example.com"
-netbird_admin_name: "NetBird Administrator"
-netbird_letsencrypt_email: "admin@example.com"
+netbird_domain: "{{ lookup('ansible.builtin.env', 'NETBIRD_DOMAIN') }}"
+netbird_admin_email: "{{ lookup('ansible.builtin.env', 'NETBIRD_ADMIN_EMAIL') }}"
+netbird_admin_name: "{{ lookup('ansible.builtin.env', 'NETBIRD_ADMIN_NAME') }}"
+netbird_letsencrypt_email: "{{ lookup('ansible.builtin.env', 'NETBIRD_LETSENCRYPT_EMAIL') }}"
 
-netbird_version: "0.86.0"
-netbird_installer_checksum: "sha256:4adf89892b2806521f36ea20cf985d04695314d6a5a7b2112253db90dee28b11"
+netbird_version: "{{ lookup('ansible.builtin.env', 'NETBIRD_VERSION') }}"
+netbird_installer_checksum: "{{ lookup('ansible.builtin.env', 'NETBIRD_INSTALLER_CHECKSUM') }}"

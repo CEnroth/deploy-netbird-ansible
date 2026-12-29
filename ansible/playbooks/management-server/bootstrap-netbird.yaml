@@ -36,13 +36,13 @@
     - name: Validate initial NetBird admin values
       ansible.builtin.assert:
         that:
+          - netbird_domain | length > 0
           - netbird_admin_email | length > 0
           - netbird_admin_password | length >= 8
           - netbird_admin_password | length <= 72
           - netbird_admin_name | length > 0
         fail_msg: >-
-          Set the initial admin email and name in
-          ansible/inventory/group_vars/all.yml and export
+          Export NETBIRD_DOMAIN, NETBIRD_ADMIN_EMAIL, NETBIRD_ADMIN_NAME, and
           NETBIRD_ADMIN_PASSWORD (8-72 characters) before the first deployment.
       when: not netbird_setup_complete.stat.exists
 

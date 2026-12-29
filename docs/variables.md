@@ -33,6 +33,12 @@ They must remain protected from logs as well as being stored securely.
 
 | Environment variable | Used as | Vault classification |
 | --- | --- | --- |
+| `NETBIRD_DOMAIN` | `netbird_domain` | Non-secret deployment configuration |
+| `NETBIRD_ADMIN_EMAIL` | `netbird_admin_email` | Non-secret deployment configuration |
+| `NETBIRD_ADMIN_NAME` | `netbird_admin_name` | Non-secret deployment configuration |
+| `NETBIRD_LETSENCRYPT_EMAIL` | `netbird_letsencrypt_email` | Non-secret deployment configuration |
+| `NETBIRD_VERSION` | `netbird_version` | Non-secret deployment configuration |
+| `NETBIRD_INSTALLER_CHECKSUM` | `netbird_installer_checksum` | Non-secret integrity value; must match the selected release |
 | `NETBIRD_ADMIN_PASSWORD` | `netbird_admin_password` | Secret |
 | `NETBIRD_ENTRA_TENANT_ID` | `netbird_identity_providers[0].tenant_id` | Identifier; not normally secret |
 | `NETBIRD_ENTRA_CLIENT_ID` | `netbird_identity_providers[0].client_id` | Identifier; not normally secret |
@@ -47,20 +53,14 @@ They must remain protected from logs as well as being stored securely.
 | `ROUTE_PEER_SETUP_KEY` | `netbird_route_peer_setup_key` | Secret, expires after 24 hours |
 | `HOME` | Credentials directory and PAT file path | System-provided path; not a secret |
 
-## Deployment inventory
+## Deployment environment variables
 
-The example deployment values are in
+The inventory maps these environment variables to Ansible names in
 [`ansible/inventory/group_vars/all.yml`](../ansible/inventory/group_vars/all.yml):
 
-- `netbird_domain`
-- `netbird_admin_email`
-- `netbird_admin_name`
-- `netbird_letsencrypt_email`
-- `netbird_version`
-- `netbird_installer_checksum`
-
-These are configuration, not credentials. The domain, email, version, and
-checksum should be kept consistent when changing the deployment version.
+These values are configuration, not credentials. Export them in the shell
+running Ansible and preserve them through `sudo`. The version and checksum
+must remain aligned.
 
 ## NetBird desired-state configuration
 

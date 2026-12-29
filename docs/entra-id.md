@@ -8,17 +8,17 @@ the bottom of that playbook.
 For the Entra app registration, use this Web redirect URI:
 
 ```text
-https://vpn.example.com/oauth2/callback/
+https://<NETBIRD_DOMAIN>/oauth2/callback/
 ```
 
 NetBird generates the connector ID when the provider is created. Replace
-`vpn.example.com` with the configured `netbird_domain`. Replace
+`<NETBIRD_DOMAIN>` with the value exported for your deployment. Replace
 `<connector-id>` with the generated value; the exact URI is also shown in
 NetBird under **Settings → Identity Providers**. The optional logout redirect
 URI is:
 
 ```text
-https://vpn.example.com/oauth2/logout/callback
+https://<NETBIRD_DOMAIN>/oauth2/logout/callback
 ```
 
 Find the application values in Microsoft Entra admin center:
@@ -34,11 +34,12 @@ Set the values in the environment or load them from a secret manager; do not
 commit them:
 
 ```bash
+export NETBIRD_DOMAIN="vpn.example.com"
 export NETBIRD_ENTRA_TENANT_ID="your-tenant-id"
 export NETBIRD_ENTRA_CLIENT_ID="your-application-client-id"
 export NETBIRD_ENTRA_CLIENT_SECRET="your-client-secret"
 
-sudo --preserve-env=NETBIRD_ENTRA_TENANT_ID,NETBIRD_ENTRA_CLIENT_ID,NETBIRD_ENTRA_CLIENT_SECRET \
+sudo --preserve-env=NETBIRD_DOMAIN,NETBIRD_ENTRA_TENANT_ID,NETBIRD_ENTRA_CLIENT_ID,NETBIRD_ENTRA_CLIENT_SECRET \
   ansible-playbook -i ansible/inventory/hosts.yml \
   -e ansible_python_interpreter=/usr/bin/python3 \
   ansible/playbooks/management-server/configure-entra-id.yaml

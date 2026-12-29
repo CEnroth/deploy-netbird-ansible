@@ -14,6 +14,12 @@
     strict: true
 
   pre_tasks:
+    - name: Require the NetBird management domain
+      ansible.builtin.assert:
+        that:
+          - netbird_domain | length > 0
+        fail_msg: Export NETBIRD_DOMAIN before configuring NetBird.
+
     - name: Check for the saved NetBird PAT
       ansible.builtin.stat:
         path: "{{ netbird_pat_file }}"

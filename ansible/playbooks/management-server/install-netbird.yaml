@@ -14,6 +14,20 @@
     netbird_install_marker: "/opt/netbird/.ansible-installed"
 
   pre_tasks:
+    - name: Require management deployment environment variables
+      ansible.builtin.assert:
+        that:
+          - netbird_domain | length > 0
+          - netbird_admin_email | length > 0
+          - netbird_admin_name | length > 0
+          - netbird_letsencrypt_email | length > 0
+          - netbird_version is match('^[0-9]+\\.[0-9]+\\.[0-9]+$')
+          - netbird_installer_checksum is match('^sha256:[0-9a-fA-F]{64}$')
+        fail_msg: >-
+          Export NETBIRD_DOMAIN, NETBIRD_ADMIN_EMAIL, NETBIRD_ADMIN_NAME,
+          NETBIRD_LETSENCRYPT_EMAIL, NETBIRD_VERSION, and
+          NETBIRD_INSTALLER_CHECKSUM before running the management playbook.
+
     - name: Wait until DNS resolves for the NetBird domain
       ansible.builtin.command:
         argv:

@@ -21,6 +21,13 @@
           - ansible_facts['os_family'] == 'Debian'
         fail_msg: This playbook installs NetBird using the official Debian/Ubuntu APT repository.
 
+    - name: Require NetBird deployment environment variables
+      ansible.builtin.assert:
+        that:
+          - netbird_domain | length > 0
+          - netbird_version is match('^[0-9]+\\.[0-9]+\\.[0-9]+$')
+        fail_msg: Export NETBIRD_DOMAIN and NETBIRD_VERSION before enrolling a route peer.
+
     - name: Require the route-peer setup key environment variable
       ansible.builtin.assert:
         that:
