@@ -1,0 +1,162 @@
+---
+- name: Bootstrap NetBird owner and PAT
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  become: true
+
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+
+    netbird_domain: "vpn.ace.enroth.nu"
+    netbird_install_dir: "/opt/netbird"
+    netbird_install_marker: "/opt/netbird/.ansible-installed"
+    netbird_compose_override_file: "/opt/netbird/docker-compose.override.yml"
+    netbird_setup_marker: "/opt/netbird/.ansible-setup-complete"
+    netbird_pat_file: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/netbird/admin.pat"
+
+    netbird_admin_email: "abc@enroth.nu"
+    netbird_admin_password: "{{ lookup('ansible.builtin.env', 'NETBIRD_ADMIN_PASSWORD') }}"
+    netbird_admin_name: "CEnroth"
+
+  pre_tasks:
+    - name: Check whether NetBird is installed
+      ansible.builtin.stat:
+        path: "{{ netbird_install_marker }}"
+      register: netbird_install
+
+    - name: Require NetBird to be installed before bootstrapping
+      ansible.builtin.assert:
+        that:
+          - netbird_install.stat.exists
+        fail_msg: Run install-netbird.yaml before bootstrapping NetBird.
+
+    - name: Check whether initial NetBird setup is complete
+      ansible.builtin.stat:
+        path: "{{ netbird_setup_marker }}"
+      register: netbird_setup_complete
+
+    - name: Validate initial NetBird admin values
+      ansible.builtin.assert:
+        that:
+          - netbird_admin_email | length > 0
+          - netbird_admin_password | length >= 8
+          - netbird_admin_password | length <= 72
+          - netbird_admin_name | length > 0
+        fail_msg: >-
+          Set the initial admin email and name in
+          inventory/group_vars/netbird.yml and export
+          NETBIRD_ADMIN_PASSWORD (8-72 characters) before the first deployment.
+      when: not netbird_setup_complete.stat.exists
+
+  tasks:
+    - name: Enable PAT creation for initial NetBird setup
+      ansible.builtin.copy:
+        content: |
+          services:
+            netbird-server:
+              environment:
+                NB_SETUP_PAT_ENABLED: "true"
+        dest: "{{ netbird_compose_override_file }}"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Apply NetBird Compose configuration
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - up
+          - -d
+      args:
+        chdir: "{{ netbird_install_dir }}"
+      environment:
+        COMPOSE_FILE: "docker-compose.yml:docker-compose.override.yml"
+      register: netbird_compose_apply
+      changed_when: >-
+        'Created' in netbird_compose_apply.stdout or
+        'Recreated' in netbird_compose_apply.stdout or
+        'Started' in netbird_compose_apply.stdout or
+        'Created' in netbird_compose_apply.stderr or
+        'Recreated' in netbird_compose_apply.stderr or
+        'Started' in netbird_compose_apply.stderr
+
+    - name: Wait for NetBird API
+      ansible.builtin.uri:
+        url: "https://{{ netbird_domain }}/api/instance"
+        method: GET
+        status_code: 200
+        validate_certs: true
+      delegate_to: localhost
+      become: false
+      register: netbird_api
+      until: netbird_api.status | default(0) == 200
+      retries: 60
+      delay: 5
+      when: not netbird_setup_complete.stat.exists
+
+    - name: Create initial owner and PAT
+      ansible.builtin.uri:
+        url: "https://{{ netbird_domain }}/api/setup"
+        method: POST
+        body_format: json
+        body:
+          email: "{{ netbird_admin_email }}"
+          password: "{{ netbird_admin_password }}"
+          name: "{{ netbird_admin_name }}"
+          create_pat: true
+          pat_expire_in: 365
+        status_code: 200
+        return_content: true
+        validate_certs: true
+      delegate_to: localhost
+      become: false
+      register: netbird_setup
+      no_log: true
+      when: not netbird_setup_complete.stat.exists
+
+    - name: Verify that setup returned a PAT
+      ansible.builtin.assert:
+        that:
+          - netbird_setup.json.personal_access_token is defined
+          - netbird_setup.json.personal_access_token | length > 0
+        fail_msg: >-
+          NetBird setup completed without returning a PAT. Check that
+          NB_SETUP_PAT_ENABLED is enabled on netbird-server.
+      no_log: true
+      when: not netbird_setup_complete.stat.exists
+
+    - name: Prepare NetBird PAT for local storage
+      ansible.builtin.set_fact:
+        netbird_pat: "{{ netbird_setup.json.personal_access_token }}"
+      no_log: true
+      when: not netbird_setup_complete.stat.exists
+
+    - name: Create local NetBird credential directory
+      ansible.builtin.file:
+        path: "{{ netbird_pat_file | dirname }}"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+      become: false
+      when: not netbird_setup_complete.stat.exists
+
+    - name: Save the initial NetBird PAT locally
+      ansible.builtin.copy:
+        content: "{{ netbird_pat }}\n"
+        dest: "{{ netbird_pat_file }}"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+      no_log: true
+      when: not netbird_setup_complete.stat.exists
+
+    - name: Mark initial NetBird setup complete
+      ansible.builtin.file:
+        path: "{{ netbird_setup_marker }}"
+        state: touch
+        owner: root
+        group: root
+        mode: "0600"
+      when: not netbird_setup_complete.stat.exists

@@ -1,0 +1,69 @@
+---
+- name: Configure Microsoft Entra ID for NetBird
+  hosts: localhost
+  connection: local
+  gather_facts: true
+  become: true
+
+  vars:
+    netbird_domain: "vpn.ace.enroth.nu"
+    netbird_pat_file: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/netbird/admin.pat"
+    netbird_api_url: "https://{{ netbird_domain }}"
+    netbird_api_token: "{{ lookup('ansible.builtin.file', netbird_pat_file) | trim }}"
+    entra_config_file: "{{ playbook_dir }}/../configuration/identity_providers/entra.yml"
+    commit: true
+
+  pre_tasks:
+    - name: Load Microsoft Entra ID configuration
+      ansible.builtin.include_vars:
+        file: "{{ entra_config_file }}"
+      no_log: true
+
+    - name: Check for the saved NetBird PAT
+      ansible.builtin.stat:
+        path: "{{ netbird_pat_file }}"
+      register: netbird_pat_status
+
+    - name: Require the saved NetBird PAT
+      ansible.builtin.assert:
+        that:
+          - netbird_pat_status.stat.exists
+          - (netbird_pat_status.stat.size | default(0) | int) > 0
+        fail_msg: >-
+          The NetBird PAT is missing or empty at {{ netbird_pat_file }}.
+          Complete initial setup or restore the PAT before configuring Entra ID.
+
+    - name: Require Entra ID application credentials
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.env', 'NETBIRD_ENTRA_TENANT_ID') | length > 0
+          - lookup('ansible.builtin.env', 'NETBIRD_ENTRA_CLIENT_ID') | length > 0
+          - lookup('ansible.builtin.env', 'NETBIRD_ENTRA_CLIENT_SECRET') | length > 0
+        fail_msg: >-
+          Set NETBIRD_ENTRA_TENANT_ID, NETBIRD_ENTRA_CLIENT_ID, and
+          NETBIRD_ENTRA_CLIENT_SECRET before configuring the Entra ID provider.
+
+  tasks:
+    - name: Preview configured identity providers
+      ansible.builtin.debug:
+        msg: >-
+          Preview only: would ensure {{ netbird_identity_providers | length }}
+          identity provider(s) exist. Set commit=true to apply.
+      when: not (commit | bool)
+
+    - name: Ensure configured identity providers exist
+      community.ansible_netbird.netbird_idp:
+        api_url: "{{ netbird_api_url }}"
+        api_token: "{{ netbird_api_token }}"
+        name: "{{ item.name }}"
+        type: "{{ item.type }}"
+        issuer: "https://login.microsoftonline.com/{{ item.tenant_id }}/v2.0"
+        client_id: "{{ item.client_id }}"
+        client_secret: "{{ item.client_secret }}"
+        update_client_secret: "{{ item.update_client_secret | default('on_change') }}"
+        state: present
+      loop: "{{ netbird_identity_providers }}"
+      loop_control:
+        label: "{{ item.name }}"
+      no_log: true
+      when: commit | bool

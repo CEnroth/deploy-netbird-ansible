@@ -10,16 +10,22 @@ cd deploy-netbird-ansible
 
 sudo ansible-galaxy collection install -r ansible/requirements.yml
 
-ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vv ansible/playbooks/management.yaml
+sudo env \
+  NETBIRD_ADMIN_PASSWORD="$NETBIRD_ADMIN_PASSWORD" \
+  ANSIBLE_STDOUT_CALLBACK=default \
+  ansible-playbook -i localhost, -c local \
+  -e ansible_python_interpreter=/usr/bin/python3 -vv \
+  ansible/playbooks/management.yaml
 
-ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vv ansible/playbooks/configuration.yaml
-
-ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vv ansible/playbooks/create-route-peer-setup-key.yml
 ```
 
-The one-off route-peer setup key is saved on the management server beside the
-NetBird PAT at `~/.config/netbird/route-peer-setup.key`. The file is restricted
-to root (mode `0600`); keep it secret.
+The management playbook creates one one-off setup key per configured route-peer
+and saves it beside the NetBird PAT, for example
+`~/.config/netbird/route-peer-01-setup.key` and
+`~/.config/netbird/route-peer-02-setup.key`. The files are restricted to root
+(mode `0600`); keep them secret. If a key file already exists, management
+preserves that key. Remove only the corresponding file and rerun management to
+rotate that route-peer's key.
 
 To enroll a separate Debian/Ubuntu route-peer machine, export the key on that
 machine and run the following from the repository root. The playbook passes it
@@ -44,13 +50,18 @@ to the `develop-route-peers` group.
 
 The configuration playbook applies resources by default. To preview changes
 without applying them, run it with `-e commit=false`.
+Strict mode is enabled: resources managed by the configure role that are not
+declared in `ansible/configuration` may be removed. Keep the YAML complete and
+review the preview before applying changes.
 The sample users in `ansible/configuration/access_control/users.yml` use
 reserved `.invalid` email addresses. Replace them with real addresses before
 applying if you intend to invite real users; NetBird user creation may send
 invitations. User groups here are auto-assigned to peers enrolled by each user.
 
-The configuration also adds Microsoft Entra ID as a NetBird login provider
-(OIDC, not SCIM). For the Entra app registration, use this Web redirect URI:
+Microsoft Entra ID is optional and configured separately with
+`configure-entra-id.yaml` (OIDC, not SCIM). To run it as part of
+`management.yaml`, uncomment the optional import at the bottom of that
+playbook. For the Entra app registration, use this Web redirect URI:
 
 ```text
 https://vpn.ace.enroth.nu/oauth2/callback/
@@ -89,20 +100,30 @@ sudo env \
   NETBIRD_ENTRA_CLIENT_SECRET="$NETBIRD_ENTRA_CLIENT_SECRET" \
   ansible-playbook -i localhost, -c local \
   -e ansible_python_interpreter=/usr/bin/python3 \
-  ansible/playbooks/configuration.yaml
+  ansible/playbooks/configure-entra-id.yaml
 ```
 
 The provider issuer is built as
 `https://login.microsoftonline.com/<tenant-id>/v2.0`. The client secret is
-not logged; set `update_client_secret: always` in `settings.yml` for a one-time
-secret rotation after the provider already exists.
+not logged; set `update_client_secret: always` in
+`ansible/configuration/identity_providers/entra.yml` for a one-time secret
+rotation after the provider already exists.
 
 
 ## Ansible-Pull
+
+The management playbook installs NetBird, configures its tenant, and creates
+the two route-peer setup keys if their files do not already exist. Entra ID is
+optional; run `configure-entra-id.yaml` separately if you use it.
+
 ```bash
 #ansible-pull -U https://github.com/CEnroth/deploy-netbird-ansible.git -C main -i netbird-mgmt-server, -e ansible_python_interpreter=/usr/bin/python3.14 ansible/playbooks/management.yaml
 sudo -E ansible-pull -U https://github.com/CEnroth/deploy-netbird-ansible.git -C main -i localhost, -vvvv -e ansible_python_interpreter=/usr/bin/python3 ansible/playbooks/management.yaml
-sudo env NETBIRD_ADMIN_PASSWORD="$NETBIRD_ADMIN_PASSWORD" ansible-pull -U https://github.com/CEnroth/deploy-netbird-ansible.git -C main -i localhost, -vvvv -e ansible_python_interpreter=/usr/bin/python3 ansible/playbooks/management.yaml
+sudo env \
+  NETBIRD_ADMIN_PASSWORD="$NETBIRD_ADMIN_PASSWORD" \
+  ansible-pull -U https://github.com/CEnroth/deploy-netbird-ansible.git \
+  -C main -i localhost, -vvvv -e ansible_python_interpreter=/usr/bin/python3 \
+  ansible/playbooks/management.yaml
 
 ```
 

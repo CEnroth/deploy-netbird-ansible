@@ -5,9 +5,6 @@
   connection: local
   become: true
 
-  #vars_files:
-  #  - ../inventory/group_vars/netbird.yml
-
   vars:
     netbird_domain: "vpn.ace.enroth.nu"
     netbird_pat_file: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/netbird/admin.pat"
@@ -15,13 +12,9 @@
     netbird_api_token: "{{ lookup('ansible.builtin.file', netbird_pat_file) | trim }}"
     config_dir: "{{ playbook_dir }}/../configuration"
     commit: true
-    strict: false
+    strict: true
 
   pre_tasks:
-    - name: Load settings before validating external identity providers
-      ansible.builtin.include_vars:
-        file: "{{ config_dir }}/settings.yml"
-
     - name: Check for the saved NetBird PAT
       ansible.builtin.stat:
         path: "{{ netbird_pat_file }}"
@@ -37,74 +30,77 @@
           Complete initial setup or restore the PAT before configuring the
           NetBird tenant.
 
-    - name: Require Entra ID application credentials
-      ansible.builtin.assert:
-        that:
-          - lookup('ansible.builtin.env', 'NETBIRD_ENTRA_TENANT_ID') | length > 0
-          - lookup('ansible.builtin.env', 'NETBIRD_ENTRA_CLIENT_ID') | length > 0
-          - lookup('ansible.builtin.env', 'NETBIRD_ENTRA_CLIENT_SECRET') | length > 0
-        fail_msg: >-
-          Set NETBIRD_ENTRA_TENANT_ID, NETBIRD_ENTRA_CLIENT_ID, and
-          NETBIRD_ENTRA_CLIENT_SECRET before configuring the Entra ID provider.
-      when: netbird_identity_providers | default([]) | length > 0
-
   roles:
     - community.ansible_netbird.configure
 
   tasks:
-    - name: Preview configured identity providers
-      ansible.builtin.debug:
-        msg: >-
-          Preview only: would ensure {{ netbird_identity_providers | length }}
-          identity provider(s) exist. Set commit=true to apply.
-      when:
-        - netbird_identity_providers | default([]) | length > 0
-        - not (commit | bool)
-
-    - name: Ensure configured identity providers exist
-      community.ansible_netbird.netbird_idp:
-        api_url: "{{ netbird_api_url }}"
-        api_token: "{{ netbird_api_token }}"
-        name: "{{ item.name }}"
-        type: "{{ item.type }}"
-        issuer: "https://login.microsoftonline.com/{{ item.tenant_id }}/v2.0"
-        client_id: "{{ item.client_id }}"
-        client_secret: "{{ item.client_secret }}"
-        update_client_secret: "{{ item.update_client_secret | default('on_change') }}"
-        state: present
-      loop: "{{ netbird_identity_providers | default([]) }}"
-      loop_control:
-        label: "{{ item.name }}"
-      no_log: true
-      when: commit | bool
-
-    - name: Fetch groups for configured user auto-group resolution
+    - name: Fetch groups for configured users
       community.ansible_netbird.netbird_info:
         api_url: "{{ netbird_api_url }}"
         api_token: "{{ netbird_api_token }}"
         resource: groups
       register: netbird_config_groups
       no_log: true
-      when: netbird_users | default([]) | length > 0
+      when:
+        - netbird_users | default([]) | length > 0
+        - commit | bool
 
     - name: Build group name-to-ID map for configured users
       ansible.builtin.set_fact:
         _netbird_group_ids_by_name: >-
           {{ dict((netbird_config_groups.data | map(attribute='name') | list)
           | zip(netbird_config_groups.data | map(attribute='id') | list)) }}
-      when: netbird_users | default([]) | length > 0
+      when:
+        - netbird_users | default([]) | length > 0
+        - commit | bool
 
     - name: Validate configured user groups exist
       ansible.builtin.assert:
         that:
           - >-
-            (netbird_users | map(attribute='groups') | flatten
+            (item.groups | default([], true)
             | difference(netbird_config_groups.data | map(attribute='name') | list)
             | length) == 0
         fail_msg: >-
-          A group listed for a configured user does not exist in NetBird.
+          A group listed for {{ item.email }} does not exist in NetBird.
           Ensure every user group is also declared in access_control/groups.yml.
-      when: netbird_users | default([]) | length > 0
+      loop: "{{ netbird_users | default([]) }}"
+      loop_control:
+        label: "{{ item.email }}"
+      when:
+        - netbird_users | default([]) | length > 0
+        - commit | bool
+
+    - name: Build declared group names for preview validation
+      ansible.builtin.set_fact:
+        _netbird_preview_group_names: >-
+          {{ (netbird_groups | default([])
+          | selectattr('state', 'undefined')
+          | map(attribute='name') | list)
+          + (netbird_groups | default([])
+          | selectattr('state', 'defined')
+          | rejectattr('state', 'equalto', 'absent')
+          | map(attribute='name') | list) }}
+      when:
+        - netbird_users | default([]) | length > 0
+        - not (commit | bool)
+
+    - name: Validate configured user groups in preview
+      ansible.builtin.assert:
+        that:
+          - >-
+            (item.groups | default([], true)
+            | difference(_netbird_preview_group_names)
+            | length) == 0
+        fail_msg: >-
+          A group listed for {{ item.email }} is not declared as present in
+          access_control/groups.yml.
+      loop: "{{ netbird_users | default([]) }}"
+      loop_control:
+        label: "{{ item.email }}"
+      when:
+        - netbird_users | default([]) | length > 0
+        - not (commit | bool)
 
     - name: Preview configured NetBird users
       ansible.builtin.debug:
@@ -122,7 +118,7 @@
         email: "{{ item.email }}"
         name: "{{ item.name }}"
         role: "{{ item.role | default('user') }}"
-        auto_groups: "{{ item.groups | map('extract', _netbird_group_ids_by_name) | list }}"
+        auto_groups: "{{ item.groups | default([], true) | map('extract', _netbird_group_ids_by_name) | list }}"
         state: present
       loop: "{{ netbird_users | default([]) }}"
       loop_control:
