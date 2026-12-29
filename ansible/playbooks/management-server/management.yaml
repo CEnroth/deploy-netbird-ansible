@@ -1,8 +1,13 @@
 ---
-- ansible.builtin.import_playbook: install-prerequisites.yaml
-- ansible.builtin.import_playbook: install-netbird.yaml
-- ansible.builtin.import_playbook: bootstrap-netbird.yaml
-- ansible.builtin.import_playbook: configure-netbird.yaml
+- name: Install host prerequisites
+  ansible.builtin.import_playbook: install-prerequisites.yaml
+- name: Install NetBird
+  ansible.builtin.import_playbook: install-netbird.yaml
+- name: Bootstrap NetBird owner and PAT
+  ansible.builtin.import_playbook: bootstrap-netbird.yaml
+- name: Configure NetBird tenant resources
+  ansible.builtin.import_playbook: configure-netbird.yaml
 # Optional: uncomment to configure Microsoft Entra ID during this run.
 # - ansible.builtin.import_playbook: configure-entra-id.yaml
-- ansible.builtin.import_playbook: route-peer-keys.yaml
+- name: Create route-peer setup keys
+  ansible.builtin.import_playbook: route-peer-keys.yaml

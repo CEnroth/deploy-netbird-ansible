@@ -19,6 +19,13 @@ sudo env \
 
 ```
 
+## CI validation
+
+GitHub Actions runs YAML and Ansible linting, syntax-checks every playbook,
+expands the management and route-peer playbooks, and runs an offline Ansible
+test for configuration loading and group/key references. It does not apply
+changes to a NetBird server or install packages on a route-peer host.
+
 The management playbook creates one one-off setup key per configured route-peer
 and saves it beside the NetBird PAT, for example
 `~/.config/netbird/route-peer-01-setup.key` and

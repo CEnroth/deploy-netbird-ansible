@@ -1,0 +1,57 @@
+---
+- name: Validate NetBird configuration without contacting a server
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    configuration_dir: "{{ playbook_dir }}/../ansible/configuration"
+
+  tasks:
+    - name: Load the complete NetBird configuration tree
+      ansible.builtin.include_vars:
+        dir: "{{ configuration_dir }}"
+        depth: 3
+        ignore_files:
+          - README.md
+        extensions:
+          - yml
+          - yaml
+
+    - name: Ensure the configure role's core configuration is present
+      ansible.builtin.assert:
+        that:
+          - netbird_settings is defined
+          - netbird_groups is defined
+          - netbird_networks is defined
+          - netbird_setup_keys is defined
+          - netbird_route_peer_names is defined
+
+    - name: Collect declared group names and network group references
+      ansible.builtin.set_fact:
+        _declared_group_names: "{{ netbird_groups | map(attribute='name') | list }}"
+        _network_group_references: >-
+          {{ (netbird_networks | selectattr('routers', 'defined') | map(attribute='routers')
+              | flatten | selectattr('peer_groups', 'defined') | map(attribute='peer_groups')
+              | flatten | list)
+             + (netbird_networks | selectattr('resources', 'defined') | map(attribute='resources')
+                | flatten | selectattr('groups', 'defined') | map(attribute='groups') | flatten | list) }}
+        _setup_key_group_references: >-
+          {{ netbird_setup_keys | selectattr('auto_groups', 'defined')
+             | map(attribute='auto_groups') | flatten | list }}
+        _expected_route_peer_key_names: >-
+          {{ netbird_route_peer_names | map('regex_replace', '$', '-bootstrap') | list }}
+        _declared_route_peer_key_names: >-
+          {{ netbird_setup_keys | map(attribute='name') | list }}
+
+    - name: Validate route-peer key declarations and group references
+      ansible.builtin.assert:
+        that:
+          - netbird_route_peer_names | length == 2
+          - netbird_route_peer_names | unique | length == 2
+          - _declared_route_peer_key_names == _expected_route_peer_key_names
+          - _network_group_references | difference(_declared_group_names) | length == 0
+          - _setup_key_group_references | difference(_declared_group_names) | length == 0
+        fail_msg: >-
+          Check that network and setup-key group references point to declared
+          groups, and that each route-peer name has a matching bootstrap key.

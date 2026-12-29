@@ -72,6 +72,7 @@
           - --output
           - "{{ netbird_apt_key_path }}"
           - "{{ netbird_apt_key_armor_path }}"
+      changed_when: true
       when: netbird_apt_key_download.changed or not netbird_apt_keyring_status.stat.exists
 
     - name: Remove the previous Deb822 NetBird source
@@ -172,6 +173,7 @@
           Disconnect it and enroll it with a setup key for the target server.
 
     - name: Register this peer with the self-hosted NetBird server
+      when: netbird_client_status.get('daemonStatus', '') != 'Connected'
       block:
         - name: Create a temporary file for the route-peer setup key
           ansible.builtin.tempfile:
@@ -200,6 +202,7 @@
               - --setup-key-file
               - "{{ netbird_route_peer_setup_key_temp.path }}"
           no_log: true
+          changed_when: true
 
       always:
         - name: Remove the temporary route-peer setup key file
@@ -207,7 +210,6 @@
             path: "{{ netbird_route_peer_setup_key_temp.path }}"
             state: absent
           when: netbird_route_peer_setup_key_temp.path is defined
-      when: netbird_client_status.get('daemonStatus', '') != 'Connected'
 
     - name: Wait for the route peer to become ready
       ansible.builtin.command:
