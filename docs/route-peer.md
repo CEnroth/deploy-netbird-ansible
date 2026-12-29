@@ -1,37 +1,34 @@
 # Route-peer enrollment
 
-The management playbook creates one setup key for each configured route peer
-and saves it beside the NetBird PAT, for example:
+The management playbook creates a separate one-off setup key for each peer and
+stores it in Vault KV v2:
 
-- `~/.config/netbird/route-peer-01-setup.key`
-- `~/.config/netbird/route-peer-02-setup.key`
+```text
+upcloud/se-dev/infra/netbird/route-peer-setup-keys/<peer-name>
+```
 
-The files are root-only (`0600`); keep them secret. If a key file already
-exists, management preserves it except for the one-time migration to 24-hour
-expiry. The first management run after that change replaces the existing
-keys, so distribute the newly saved values and stop using the old ones.
+Each record contains `ROUTE_PEER_SETUP_KEY` and `CREATED_AT`. The key expires
+in 24 hours; a management run replaces it after 23 hours if it has not been used.
+The route-peer playbook reads the matching key and permanently deletes its
+Vault record after successful enrollment.
 
-To enroll a separate Debian or Ubuntu route-peer machine, run this from the
-repository root on that machine. Enter the setup key when prompted; do not put
-it in source control. Also set `NETBIRD_DOMAIN` and `NETBIRD_VERSION` to match
-the management deployment:
+Run this from the repository root on the Debian or Ubuntu route-peer machine.
+Choose the peer name declared in `ansible/configuration/setup_keys.yml`:
 
 ```bash
-export NETBIRD_DOMAIN="vpn.example.com"
-export NETBIRD_VERSION="0.86.0"
-read -rsp "NetBird route-peer setup key: " ROUTE_PEER_SETUP_KEY
-printf '\n'
-export ROUTE_PEER_SETUP_KEY
+export NETBIRD_ROUTE_PEER_NAME="route-peer-01"
 
-sudo --preserve-env=NETBIRD_DOMAIN,NETBIRD_VERSION,ROUTE_PEER_SETUP_KEY ansible-playbook \
+sudo --preserve-env=VAULT_APPROLE_ID,VAULT_APPROLE_SECRET,NETBIRD_APPROLE_ID,NETBIRD_APPROLE_SECRET,NETBIRD_ROUTE_PEER_NAME ansible-playbook \
   -i ansible/inventory/hosts.yml \
   -e ansible_python_interpreter=/usr/bin/python3 \
   ansible/playbooks/route-peer-server/route-peer.yaml
-
-unset ROUTE_PEER_SETUP_KEY
 ```
 
-The playbook installs the NetBird client version configured in
-`NETBIRD_VERSION`, enables IPv4 forwarding, and connects it to
-`https://<NETBIRD_DOMAIN>:443`. The setup key assigns the peer to the
-`develop-route-peers` group and expires after 24 hours.
+The playbook loads the management domain and pinned client version from the
+Vault config record. `VAULT_APPROLE_*` reads that config; `NETBIRD_APPROLE_*`
+reads and deletes the peer's setup-key record. It does not require the setup
+key to be copied into an environment variable or stored in a local file.
+
+If the key is missing or expired, run the management route-peer key playbook
+to create or renew it before enrolling the peer. Keep each AppRole restricted
+to the Vault paths it needs.

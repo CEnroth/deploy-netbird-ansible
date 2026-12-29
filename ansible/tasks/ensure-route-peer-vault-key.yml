@@ -1,0 +1,105 @@
+- name: Read the current route-peer setup key from Vault
+  ansible.builtin.uri:
+    url: >-
+      {{ netbird_vault_url }}/v1/{{ netbird_vault_route_peer_keys_data_path }}/{{ netbird_route_peer_name }}
+    method: GET
+    headers:
+      X-Vault-Namespace: "{{ netbird_vault_namespace }}"
+      X-Vault-Token: "{{ netbird_vault_netbird_token }}"
+    status_code: [200, 404]
+    follow_redirects: none
+  register: netbird_route_peer_vault_key
+  no_log: true
+  delegate_to: localhost
+  become: false
+
+- name: Decide whether the route-peer setup key must be renewed
+  ansible.builtin.set_fact:
+    netbird_route_peer_vault_key_data: >-
+      {{ (netbird_route_peer_vault_key.json | default({})).get('data', {}).get('data', {}) }}
+  no_log: true
+
+- name: Determine whether the route-peer setup key must be renewed
+  ansible.builtin.set_fact:
+    netbird_route_peer_key_needs_rotation: >-
+      {{ netbird_route_peer_vault_key.status != 200
+         or (netbird_route_peer_vault_key_data.get('ROUTE_PEER_SETUP_KEY', '') | length == 0)
+         or (netbird_route_peer_vault_key_data.get('CREATED_AT', '0') | int) <= 0
+         or ((ansible_date_time.epoch | int)
+             - (netbird_route_peer_vault_key_data.get('CREATED_AT', '0') | int)) >= 82800 }}
+  no_log: true
+
+- name: Read route-peer setup key metadata before rotation
+  ansible.builtin.uri:
+    url: >-
+      {{ netbird_vault_url }}/v1/{{ netbird_vault_route_peer_keys_metadata_path }}/{{ netbird_route_peer_name }}
+    method: GET
+    headers:
+      X-Vault-Namespace: "{{ netbird_vault_namespace }}"
+      X-Vault-Token: "{{ netbird_vault_netbird_token }}"
+    status_code: [200, 404]
+    follow_redirects: none
+  register: netbird_route_peer_vault_key_metadata
+  no_log: true
+  delegate_to: localhost
+  become: false
+  when: netbird_route_peer_key_needs_rotation
+
+- name: Remove the previous NetBird route-peer setup key
+  community.ansible_netbird.netbird_setup_key:
+    api_url: "{{ netbird_api_url }}"
+    api_token: "{{ netbird_api_token }}"
+    name: "{{ netbird_route_peer_name }}-bootstrap"
+    state: absent
+  no_log: true
+  when: netbird_route_peer_key_needs_rotation
+
+- name: Create a 24-hour one-off route-peer setup key
+  community.ansible_netbird.netbird_setup_key:
+    api_url: "{{ netbird_api_url }}"
+    api_token: "{{ netbird_api_token }}"
+    name: "{{ netbird_route_peer_name }}-bootstrap"
+    key_type: one-off
+    expires_in: 86400
+    auto_groups:
+      - "{{ route_peer_group.group.id }}"
+    state: present
+  register: netbird_new_route_peer_setup_key
+  no_log: true
+  when: netbird_route_peer_key_needs_rotation
+
+- name: Verify that NetBird returned the route-peer setup key
+  ansible.builtin.assert:
+    that:
+      - netbird_new_route_peer_setup_key.get('setup_key', {}).get('key', '') | length > 0
+    fail_msg: NetBird did not return a route-peer setup key.
+  no_log: true
+  when: netbird_route_peer_key_needs_rotation
+
+- name: Store the route-peer setup key in Vault
+  ansible.builtin.uri:
+    url: >-
+      {{ netbird_vault_url }}/v1/{{ netbird_vault_route_peer_keys_data_path }}/{{ netbird_route_peer_name }}
+    method: POST
+    headers:
+      X-Vault-Namespace: "{{ netbird_vault_namespace }}"
+      X-Vault-Token: "{{ netbird_vault_netbird_token }}"
+    body_format: json
+    body:
+      options:
+        cas: >-
+          {{ (netbird_route_peer_vault_key_metadata.json | default({})).get('data', {}).get('current_version', 0) | int }}
+      data:
+        ROUTE_PEER_SETUP_KEY: "{{ netbird_new_route_peer_setup_key.setup_key.key }}"
+        CREATED_AT: "{{ ansible_date_time.epoch }}"
+    status_code: 200
+    follow_redirects: none
+  no_log: true
+  delegate_to: localhost
+  become: false
+  when: netbird_route_peer_key_needs_rotation
+
+- name: Remove the legacy local setup-key file after Vault storage
+  ansible.builtin.file:
+    path: "{{ netbird_credentials_dir }}/{{ netbird_route_peer_name }}-setup.key"
+    state: absent

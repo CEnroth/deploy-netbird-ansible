@@ -1,0 +1,36 @@
+- name: Require the NetBird Vault AppRole credentials
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.env', 'NETBIRD_APPROLE_ID') | length > 0
+      - lookup('ansible.builtin.env', 'NETBIRD_APPROLE_SECRET') | length > 0
+    fail_msg: Set NETBIRD_APPROLE_ID and NETBIRD_APPROLE_SECRET for PAT and route-peer key access.
+
+- name: Authenticate to Vault for NetBird credentials
+  block:
+    - name: Log in with the NetBird AppRole
+      ansible.builtin.uri:
+        url: "{{ netbird_vault_url }}/v1/auth/approle/login"
+        method: POST
+        headers:
+          X-Vault-Namespace: "{{ netbird_vault_namespace }}"
+        body_format: json
+        body:
+          role_id: "{{ lookup('ansible.builtin.env', 'NETBIRD_APPROLE_ID') }}"
+          secret_id: "{{ lookup('ansible.builtin.env', 'NETBIRD_APPROLE_SECRET') }}"
+        status_code: 200
+        follow_redirects: none
+      register: netbird_vault_netbird_login
+      no_log: true
+      delegate_to: localhost
+      become: false
+
+    - name: Retain the Vault token for NetBird credential operations
+      ansible.builtin.set_fact:
+        netbird_vault_netbird_token: "{{ netbird_vault_netbird_login.json.auth.client_token }}"
+      no_log: true
+  rescue:
+    - name: Report NetBird Vault authentication failure
+      ansible.builtin.fail:
+        msg: >-
+          Could not authenticate to Vault for NetBird credentials. Check the
+          NetBird AppRole credentials, namespace, and authentication policy.

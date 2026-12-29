@@ -7,7 +7,8 @@
 
   vars:
     netbird_management_url: "https://{{ netbird_domain }}:443"
-    netbird_route_peer_setup_key: "{{ lookup('ansible.builtin.env', 'ROUTE_PEER_SETUP_KEY') }}"
+    netbird_route_peer_name: "{{ lookup('ansible.builtin.env', 'NETBIRD_ROUTE_PEER_NAME') }}"
+    route_peer_setup_keys_config: "{{ playbook_dir }}/../../configuration/setup_keys.yml"
     netbird_apt_key_url: "https://pkgs.netbird.io/debian/public.key"
     netbird_apt_key_armor_path: /usr/share/keyrings/netbird-archive-keyring.asc
     netbird_apt_key_path: /usr/share/keyrings/netbird-archive-keyring.gpg
@@ -21,21 +22,24 @@
           - ansible_facts['os_family'] == 'Debian'
         fail_msg: This playbook installs NetBird using the official Debian/Ubuntu APT repository.
 
+    - name: Load deployment settings from Vault
+      ansible.builtin.include_tasks: "{{ inventory_dir }}/../tasks/vault-load-config.yml"
+      when: not (netbird_vault_config_loaded | default(false))
+
+    - name: Load route-peer names from configuration
+      ansible.builtin.include_vars:
+        file: "{{ route_peer_setup_keys_config }}"
+
     - name: Require NetBird deployment environment variables
       ansible.builtin.assert:
         that:
           - netbird_domain | length > 0
           - netbird_version is match('^[0-9]+\\.[0-9]+\\.[0-9]+$')
-        fail_msg: Export NETBIRD_DOMAIN and NETBIRD_VERSION before enrolling a route peer.
-
-    - name: Require the route-peer setup key environment variable
-      ansible.builtin.assert:
-        that:
-          - netbird_route_peer_setup_key | length > 0
+          - netbird_route_peer_name | length > 0
+          - netbird_route_peer_name in netbird_route_peer_names
         fail_msg: >-
-          ROUTE_PEER_SETUP_KEY is missing or empty. Export the one-off setup
-          key on the machine running this playbook before running it.
-      no_log: true
+          Vault must contain NETBIRD_DOMAIN and NETBIRD_VERSION. Set
+          NETBIRD_ROUTE_PEER_NAME to one of the names in setup_keys.yml.
 
   tasks:
     - name: Install APT prerequisites
@@ -180,6 +184,49 @@
           but this playbook targets {{ netbird_expected_management_url }}.
           Disconnect it and enroll it with a setup key for the target server.
 
+    - name: Authenticate to Vault and read the route-peer setup key
+      block:
+        - name: Authenticate to Vault for route-peer setup-key access
+          ansible.builtin.include_tasks: "{{ inventory_dir }}/../tasks/vault-login-netbird.yml"
+
+        - name: Read this peer's setup key from Vault
+          ansible.builtin.uri:
+            url: >-
+              {{ netbird_vault_url }}/v1/{{ netbird_vault_route_peer_keys_data_path }}/{{ netbird_route_peer_name }}
+            method: GET
+            headers:
+              X-Vault-Namespace: "{{ netbird_vault_namespace }}"
+              X-Vault-Token: "{{ netbird_vault_netbird_token }}"
+            status_code: [200, 404]
+            follow_redirects: none
+          register: netbird_route_peer_vault_key
+          no_log: true
+          delegate_to: localhost
+          become: false
+
+        - name: Require a current setup key for this route peer
+          ansible.builtin.assert:
+            that:
+              - netbird_route_peer_vault_key.status == 200
+              - "(netbird_route_peer_vault_key.json | default({})).get('data', {}).get('data', {}).get('ROUTE_PEER_SETUP_KEY', '') | length > 0"
+              - "(netbird_route_peer_vault_key.json | default({})).get('data', {}).get('data', {}).get('CREATED_AT', '0') | int > 0"
+              - >-
+                ((ansible_date_time.epoch | int)
+                - ((netbird_route_peer_vault_key.json | default({}))
+                   .get('data', {}).get('data', {}).get('CREATED_AT', '0') | int)) < 82800
+            fail_msg: >-
+              No current route-peer setup key is available in Vault. Run the
+              management route-peer-key playbook to create or renew it.
+          no_log: true
+
+        - name: Retain the route-peer setup key for enrollment
+          ansible.builtin.set_fact:
+            netbird_route_peer_setup_key: >-
+              {{ (netbird_route_peer_vault_key.json | default({}))
+                 .get('data', {}).get('data', {}).get('ROUTE_PEER_SETUP_KEY', '') }}
+          no_log: true
+      when: netbird_client_status.get('daemonStatus', '') != 'Connected'
+
     - name: Register this peer with the self-hosted NetBird server
       when: netbird_client_status.get('daemonStatus', '') != 'Connected'
       block:
@@ -211,6 +258,20 @@
               - "{{ netbird_route_peer_setup_key_temp.path }}"
           no_log: true
           changed_when: true
+
+        - name: Permanently remove the consumed setup key from Vault
+          ansible.builtin.uri:
+            url: >-
+              {{ netbird_vault_url }}/v1/{{ netbird_vault_route_peer_keys_metadata_path }}/{{ netbird_route_peer_name }}
+            method: DELETE
+            headers:
+              X-Vault-Namespace: "{{ netbird_vault_namespace }}"
+              X-Vault-Token: "{{ netbird_vault_netbird_token }}"
+            status_code: 204
+            follow_redirects: none
+          no_log: true
+          delegate_to: localhost
+          become: false
 
       always:
         - name: Remove the temporary route-peer setup key file

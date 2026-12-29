@@ -6,17 +6,22 @@
 
   vars:
     netbird_api_url: "https://{{ netbird_domain }}"
-    netbird_pat_file: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/netbird/admin.pat"
-    netbird_api_token: "{{ lookup('ansible.builtin.file', netbird_pat_file) | trim }}"
+    netbird_credentials_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/netbird"
     route_peer_setup_keys_config: "{{ playbook_dir }}/../../configuration/setup_keys.yml"
-    route_peer_setup_keys_ttl_marker: "{{ netbird_pat_file | dirname }}/.route-peer-setup-keys-24h-v1"
 
   pre_tasks:
-    - name: Load route-peer setup key configuration
+    - name: Load deployment settings from Vault
+      ansible.builtin.include_tasks: "{{ inventory_dir }}/../tasks/vault-load-config.yml"
+      when: not (netbird_vault_config_loaded | default(false))
+
+    - name: Load the NetBird PAT from Vault
+      ansible.builtin.include_tasks: "{{ inventory_dir }}/../tasks/vault-load-pat.yml"
+
+    - name: Load route-peer setup-key configuration
       ansible.builtin.include_vars:
         file: "{{ route_peer_setup_keys_config }}"
 
-    - name: Set route-peer names from setup key configuration
+    - name: Set route-peer names from setup-key configuration
       ansible.builtin.set_fact:
         route_peer_names: "{{ netbird_route_peer_names | default([]) }}"
 
@@ -24,6 +29,7 @@
       ansible.builtin.assert:
         that:
           - netbird_domain | length > 0
+          - netbird_api_token | length > 0
           - route_peer_names | length == 2
           - route_peer_names | unique | length == 2
           - >-
@@ -31,22 +37,9 @@
             | select('match', '^[A-Za-z0-9][A-Za-z0-9._-]*$')
             | list | length == 2
         fail_msg: >-
-          Export NETBIRD_DOMAIN and set exactly two unique route-peer names
-          containing only letters, numbers, dots, underscores, and hyphens.
-
-    - name: Check for the saved NetBird PAT
-      ansible.builtin.stat:
-        path: "{{ netbird_pat_file }}"
-      register: netbird_pat_status
-
-    - name: Require the saved NetBird PAT
-      ansible.builtin.assert:
-        that:
-          - netbird_pat_status.stat.exists
-          - (netbird_pat_status.stat.size | default(0) | int) > 0
-        fail_msg: >-
-          The NetBird PAT is missing or empty at {{ netbird_pat_file }}.
-          Create or restore an admin PAT before preparing route-peer enrollment.
+          Ensure Vault contains the NetBird domain and PAT, and setup_keys.yml
+          contains exactly two unique route-peer names.
+      no_log: true
 
   tasks:
     - name: Ensure the route-peer group exists
@@ -58,108 +51,17 @@
       register: route_peer_group
       no_log: true
 
-    - name: Ensure the NetBird credential directory is private
+    - name: Ensure the NetBird credential directory exists
       ansible.builtin.file:
-        path: "{{ netbird_pat_file | dirname }}"
+        path: "{{ netbird_credentials_dir }}"
         state: directory
         owner: root
         group: root
         mode: "0700"
 
-    - name: Check for existing route-peer setup key files
-      ansible.builtin.stat:
-        path: "{{ netbird_pat_file | dirname }}/{{ item }}-setup.key"
+    - name: Ensure each route peer has a current Vault setup key
+      ansible.builtin.include_tasks: "{{ inventory_dir }}/../tasks/ensure-route-peer-vault-key.yml"
       loop: "{{ route_peer_names }}"
       loop_control:
-        label: "{{ item }}"
-      register: route_peer_setup_key_files
-
-    - name: Check whether route-peer keys have been migrated to 24-hour expiry
-      ansible.builtin.stat:
-        path: "{{ route_peer_setup_keys_ttl_marker }}"
-      register: route_peer_setup_keys_ttl_migration
-
-    - name: Initialize route-peers requiring a new setup key
-      ansible.builtin.set_fact:
-        route_peer_names_missing: []
-
-    - name: Select route-peers missing a key file or requiring the one-time expiry migration
-      ansible.builtin.set_fact:
-        route_peer_names_missing: "{{ route_peer_names_missing + [item.item] }}"
-      loop: "{{ route_peer_setup_key_files.results }}"
-      loop_control:
-        label: "{{ item.item }}"
-      when:
-        - not item.stat.exists or not route_peer_setup_keys_ttl_migration.stat.exists
-
-    - name: Remove any previous setup key for a route-peer requiring a new key
-      community.ansible_netbird.netbird_setup_key:
-        api_url: "{{ netbird_api_url }}"
-        api_token: "{{ netbird_api_token }}"
-        name: "{{ item }}-bootstrap"
-        state: absent
-      loop: "{{ route_peer_names_missing }}"
-      loop_control:
-        label: "{{ item }}"
-      no_log: true
-      when: route_peer_names_missing | length > 0
-
-    - name: Create one-off setup keys for route-peers requiring new keys
-      community.ansible_netbird.netbird_setup_key:
-        api_url: "{{ netbird_api_url }}"
-        api_token: "{{ netbird_api_token }}"
-        name: "{{ item }}-bootstrap"
-        key_type: one-off
-        expires_in: 86400
-        auto_groups:
-          - "{{ route_peer_group.group.id }}"
-        state: present
-      loop: "{{ route_peer_names_missing }}"
-      loop_control:
-        label: "{{ item }}"
-      register: route_peer_setup_keys
-      no_log: true
-      when: route_peer_names_missing | length > 0
-
-    - name: Verify each newly created setup key
-      ansible.builtin.assert:
-        that:
-          - item.setup_key.key | default('') | length > 0
-        fail_msg: >-
-          The NetBird API did not return a setup-key value for {{ item.item }}.
-      loop: "{{ route_peer_setup_keys.results | default([]) }}"
-      loop_control:
-        label: "{{ item.item }}"
-      when: route_peer_names_missing | length > 0
-
-    - name: Save newly created route-peer setup keys to protected files
-      ansible.builtin.copy:
-        content: "{{ item.setup_key.key }}\n"
-        dest: "{{ netbird_pat_file | dirname }}/{{ item.item }}-setup.key"
-        owner: root
-        group: root
-        mode: "0600"
-      loop: "{{ route_peer_setup_keys.results | default([]) }}"
-      loop_control:
-        label: "{{ item.item }}"
-      no_log: true
-      when: route_peer_names_missing | length > 0
-
-    - name: Ensure all route-peer setup key files are private
-      ansible.builtin.file:
-        path: "{{ netbird_pat_file | dirname }}/{{ item }}-setup.key"
-        state: file
-        owner: root
-        group: root
-        mode: "0600"
-      loop: "{{ route_peer_names }}"
-      loop_control:
-        label: "{{ item }}"
-
-    - name: Mark route-peer keys as migrated to 24-hour expiry
-      ansible.builtin.file:
-        path: "{{ route_peer_setup_keys_ttl_marker }}"
-        state: touch
-        owner: root
-        group: root
-        mode: "0600"
+        loop_var: netbird_route_peer_name
+        label: "{{ netbird_route_peer_name }}"

@@ -7,33 +7,32 @@ Deploy a self-hosted NetBird management server and route peers with Ansible.
 Management server OS: Ubuntu 26.04 or Rocky Linux 10. Requires `ansible-core`
 2.15 or newer. Run these commands from the repository root:
 
-Before the first run, set the deployment environment variables. Replace the
-example domain and email values with your own:
+Before the first run, add the required values to the Vault KV v2 config record
+at `upcloud/se-dev/infra/netbird/config`. The field names are listed in
+[VARIABLES.md](docs/VARIABLES.md). The version and installer checksum must
+match.
 
 ```bash
-export NETBIRD_DOMAIN="vpn.example.com"
-export NETBIRD_ADMIN_EMAIL="admin@example.com"
-export NETBIRD_ADMIN_NAME="NetBird Administrator"
-export NETBIRD_LETSENCRYPT_EMAIL="admin@example.com"
-export NETBIRD_VERSION="0.86.0"
-export NETBIRD_INSTALLER_CHECKSUM="sha256:4adf89892b2806521f36ea20cf985d04695314d6a5a7b2112253db90dee28b11"
-
-read -rsp "Initial NetBird admin password: " NETBIRD_ADMIN_PASSWORD
+read -rp "Vault config AppRole ID: " VAULT_APPROLE_ID
+read -rsp "Vault config AppRole Secret ID: " VAULT_APPROLE_SECRET
 printf '\n'
-export NETBIRD_ADMIN_PASSWORD
+read -rp "Vault NetBird AppRole ID: " NETBIRD_APPROLE_ID
+read -rsp "Vault NetBird AppRole Secret ID: " NETBIRD_APPROLE_SECRET
+printf '\n'
+export VAULT_APPROLE_ID VAULT_APPROLE_SECRET NETBIRD_APPROLE_ID NETBIRD_APPROLE_SECRET
 
-sudo ansible-galaxy collection install -r ansible/requirements.yml
-sudo --preserve-env=NETBIRD_DOMAIN,NETBIRD_ADMIN_EMAIL,NETBIRD_ADMIN_NAME,NETBIRD_LETSENCRYPT_EMAIL,NETBIRD_VERSION,NETBIRD_INSTALLER_CHECKSUM,NETBIRD_ADMIN_PASSWORD ansible-playbook \
+sudo ansible-galaxy collection install -r ansible/requirements.yml --no-deps
+sudo --preserve-env=VAULT_APPROLE_ID,VAULT_APPROLE_SECRET,NETBIRD_APPROLE_ID,NETBIRD_APPROLE_SECRET ansible-playbook \
   -i ansible/inventory/hosts.yml \
   -e ansible_python_interpreter=/usr/bin/python3 \
   ansible/playbooks/management-server/management.yaml
 
-unset NETBIRD_ADMIN_PASSWORD
+unset VAULT_APPROLE_SECRET NETBIRD_APPROLE_SECRET
 ```
 
-The checksum must match the selected NetBird installer release. Non-secret
-deployment values are supplied this way now so a future Vault integration can
-inject them without changing the playbooks.
+`VAULT_APPROLE_*` reads the configuration record. `NETBIRD_APPROLE_*` reads
+and writes the PAT and route-peer setup-key records. Keep both AppRoles scoped
+to only the paths they need.
 
 ## Guides
 

@@ -9,17 +9,14 @@
     netbird_install_dir: /opt/netbird
     netbird_credentials_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/netbird"
     netbird_backup_local_dir: /var/backups/netbird
-    netbird_backup_s3_endpoint: "{{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_ENDPOINT') }}"
-    netbird_backup_s3_region: "{{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_REGION') }}"
-    netbird_backup_s3_bucket: "{{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_BUCKET') }}"
-    netbird_backup_s3_prefix: >-
-      {{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_PREFIX')
-         | default('netbird', true) | regex_replace('^/+|/+$', '') }}
-    netbird_backup_s3_access_key: "{{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_ACCESS_KEY') }}"
-    netbird_backup_s3_secret_key: "{{ lookup('ansible.builtin.env', 'NETBIRD_BACKUP_S3_SECRET_KEY') }}"
     netbird_backup_filename: "netbird-{{ ansible_date_time.iso8601_basic_short }}.tar.gz"
     netbird_backup_s3_object: >-
       s3://{{ netbird_backup_s3_bucket }}/{{ netbird_backup_s3_prefix }}/{{ netbird_backup_filename }}
+
+  pre_tasks:
+    - name: Load deployment and backup settings from Vault
+      ansible.builtin.include_tasks: "{{ inventory_dir }}/../tasks/vault-load-config.yml"
+      when: not (netbird_vault_config_loaded | default(false))
 
   tasks:
     - name: Require S3-compatible storage settings
@@ -31,8 +28,8 @@
           - netbird_backup_s3_access_key | length > 0
           - netbird_backup_s3_secret_key | length > 0
         fail_msg: >-
-          Provide the S3 endpoint, region, bucket, access key, and secret key
-          through the NETBIRD_BACKUP_S3_* environment variables.
+          Ensure Vault contains the S3 endpoint, region, bucket, access key,
+          and secret key fields.
 
     - name: Check that the AWS CLI is installed
       ansible.builtin.command:

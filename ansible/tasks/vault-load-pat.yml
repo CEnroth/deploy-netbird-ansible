@@ -1,0 +1,59 @@
+- name: Authenticate to Vault for the NetBird PAT
+  ansible.builtin.include_tasks: "{{ inventory_dir }}/../tasks/vault-login-netbird.yml"
+  when: not (netbird_vault_pat_loaded | default(false))
+
+- name: Read the NetBird PAT from Vault
+  ansible.builtin.uri:
+    url: "{{ netbird_vault_url }}/v1/{{ netbird_vault_pat_data_path }}"
+    method: GET
+    headers:
+      X-Vault-Namespace: "{{ netbird_vault_namespace }}"
+      X-Vault-Token: "{{ netbird_vault_netbird_token }}"
+    status_code: [200, 404]
+    follow_redirects: none
+  register: netbird_vault_pat
+  no_log: true
+  delegate_to: localhost
+  become: false
+
+- name: Check Vault PAT metadata when the PAT data is missing
+  ansible.builtin.uri:
+    url: "{{ netbird_vault_url }}/v1/{{ netbird_vault_pat_metadata_path }}"
+    method: GET
+    headers:
+      X-Vault-Namespace: "{{ netbird_vault_namespace }}"
+      X-Vault-Token: "{{ netbird_vault_netbird_token }}"
+    status_code: [200, 404]
+    follow_redirects: none
+  register: netbird_vault_pat_metadata
+  no_log: true
+  delegate_to: localhost
+  become: false
+  when: netbird_vault_pat.status == 404
+
+- name: Refuse to bootstrap when a PAT was deleted from Vault
+  ansible.builtin.assert:
+    that:
+      - netbird_vault_pat_metadata.status == 404
+    fail_msg: Vault has PAT metadata but no current PAT value; recover it before bootstrapping.
+  when: netbird_vault_pat.status == 404
+
+- name: Validate the Vault PAT field
+  ansible.builtin.assert:
+    that:
+      - netbird_vault_pat.json.data.data['ACCESS-TOKEN'] is defined
+      - netbird_vault_pat.json.data.data['ACCESS-TOKEN'] is string
+      - netbird_vault_pat.json.data.data['ACCESS-TOKEN'] | trim | length > 0
+      - >-
+        netbird_vault_allow_placeholder_pat | default(false)
+        or netbird_vault_pat.json.data.data['ACCESS-TOKEN'] != netbird_vault_pat_placeholder
+    fail_msg: >-
+      Vault PAT must contain a real non-empty ACCESS-TOKEN. The bootstrap
+      placeholder is accepted only during initial setup.
+  when: netbird_vault_pat.status == 200
+
+- name: Retain the Vault PAT for this Ansible run
+  ansible.builtin.set_fact:
+    netbird_api_token: "{{ netbird_vault_pat.json.data.data['ACCESS-TOKEN'] if netbird_vault_pat.status == 200 else '' }}"
+    netbird_vault_pat_loaded: true
+  no_log: true

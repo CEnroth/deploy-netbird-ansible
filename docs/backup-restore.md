@@ -2,13 +2,14 @@
 
 The separate `backup-netbird.yaml` and `restore-netbird.yaml` playbooks handle
 the NetBird installation files, the `netbird-server` data volume, and the local
-PAT/setup-key files. The backup stops the Compose stack briefly so its SQLite
+PAT file. The backup stops the Compose stack briefly so its SQLite
 data is copied consistently, then uploads a timestamped archive and SHA-256
 checksum to S3-compatible storage. The archive is also kept locally under
 `/var/backups/netbird` with root-only permissions.
 
-Install AWS CLI v2 on the management server. Provide these values through the
-environment; they can later be populated from HashiCorp Vault:
+Install AWS CLI v2 on the management server. The backup and restore playbooks
+read these values from the Vault KV v2 config record
+`upcloud/se-dev/infra/netbird/config`:
 
 - `NETBIRD_BACKUP_S3_ENDPOINT`
 - `NETBIRD_BACKUP_S3_REGION`
@@ -21,21 +22,25 @@ Configure the bucket separately with private access, encryption, versioning,
 and an appropriate retention policy. The backup contains credentials and
 database encryption keys; do not commit it or expose it publicly.
 
-Run a backup from the repository root:
+Run a backup from the repository root with the Vault config AppRole available
+in the environment:
 
 ```bash
-sudo --preserve-env=NETBIRD_BACKUP_S3_ENDPOINT,NETBIRD_BACKUP_S3_REGION,NETBIRD_BACKUP_S3_BUCKET,NETBIRD_BACKUP_S3_PREFIX,NETBIRD_BACKUP_S3_ACCESS_KEY,NETBIRD_BACKUP_S3_SECRET_KEY \
+sudo --preserve-env=VAULT_APPROLE_ID,VAULT_APPROLE_SECRET \
   ansible-playbook -i ansible/inventory/hosts.yml \
   ansible/playbooks/management-server/backup-restore/backup-netbird.yaml
 ```
 
 For restore, prepare a clean host with Docker and Docker Compose. Run
 `install-prerequisites.yaml` first, but do not run the full management playbook
-or initialize a fresh NetBird instance. Set `NETBIRD_RESTORE_S3_KEY` to the
-exact archive object key, including its prefix, then explicitly confirm:
+or initialize a fresh NetBird instance. Set `NETBIRD_RESTORE_S3_KEY` for this
+run to the exact archive object key, including its prefix; this per-restore
+selection is intentionally not kept as a persistent Vault setting. Then
+explicitly confirm:
 
 ```bash
-sudo --preserve-env=NETBIRD_BACKUP_S3_ENDPOINT,NETBIRD_BACKUP_S3_REGION,NETBIRD_BACKUP_S3_BUCKET,NETBIRD_BACKUP_S3_ACCESS_KEY,NETBIRD_BACKUP_S3_SECRET_KEY,NETBIRD_RESTORE_S3_KEY \
+export NETBIRD_RESTORE_S3_KEY="netbird/netbird-<timestamp>.tar.gz"
+sudo --preserve-env=VAULT_APPROLE_ID,VAULT_APPROLE_SECRET,NETBIRD_RESTORE_S3_KEY \
   ansible-playbook -i ansible/inventory/hosts.yml \
   -e netbird_restore_confirm=true \
   ansible/playbooks/management-server/backup-restore/restore-netbird.yaml

@@ -1,7 +1,7 @@
 netbird_identity_providers:
   - name: "Microsoft Entra ID"
     type: entra
-    tenant_id: "{{ lookup('ansible.builtin.env', 'NETBIRD_ENTRA_TENANT_ID') }}"
-    client_id: "{{ lookup('ansible.builtin.env', 'NETBIRD_ENTRA_CLIENT_ID') }}"
-    client_secret: "{{ lookup('ansible.builtin.env', 'NETBIRD_ENTRA_CLIENT_SECRET') }}"
+    tenant_id: "{{ netbird_entra_tenant_id | default('') }}"
+    client_id: "{{ netbird_entra_client_id | default('') }}"
+    client_secret: "{{ netbird_entra_client_secret | default('') }}"
     update_client_secret: on_change
