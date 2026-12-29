@@ -14,7 +14,7 @@ specific paths.
 | Peer enrollment keys | `setup_keys.yml` |
 | Reverse-proxy services | `services.yml` |
 | Agent Network | `agent_network.yml` |
-| Identity providers | `identity_providers/`; applied separately by `configure-entra-id.yaml` |
+| Identity providers | `identity_providers/`; applied separately by `ansible/playbooks/management-server/configure-entra-id.yaml` |
 
 The root-level filenames are intentional: the collection's configure role
 expects them there. The `access_control`, `dns`, and `identity_providers`

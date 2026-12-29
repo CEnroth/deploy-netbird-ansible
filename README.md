@@ -15,7 +15,7 @@ sudo env \
   ANSIBLE_STDOUT_CALLBACK=default \
   ansible-playbook -i localhost, -c local \
   -e ansible_python_interpreter=/usr/bin/python3 -vv \
-  ansible/playbooks/management.yaml
+  ansible/playbooks/management-server/management.yaml
 
 ```
 
@@ -39,7 +39,7 @@ export ROUTE_PEER_SETUP_KEY
 sudo --preserve-env=ROUTE_PEER_SETUP_KEY ansible-playbook \
   -i localhost, -c local \
   -e ansible_python_interpreter=/usr/bin/python3 \
-  ansible/playbooks/route-peer.yaml
+  ansible/playbooks/route-peer-server/route-peer.yaml
 
 unset ROUTE_PEER_SETUP_KEY
 ```
@@ -62,7 +62,7 @@ names are declared in `ansible/configuration/setup_keys.yml` and are shared
 with the key-generation playbook.
 
 Microsoft Entra ID is optional and configured separately with
-`configure-entra-id.yaml` (OIDC, not SCIM). To run it as part of
+`management-server/configure-entra-id.yaml` (OIDC, not SCIM). To run it as part of
 `management.yaml`, uncomment the optional import at the bottom of that
 playbook. For the Entra app registration, use this Web redirect URI:
 
@@ -103,7 +103,7 @@ sudo env \
   NETBIRD_ENTRA_CLIENT_SECRET="$NETBIRD_ENTRA_CLIENT_SECRET" \
   ansible-playbook -i localhost, -c local \
   -e ansible_python_interpreter=/usr/bin/python3 \
-  ansible/playbooks/configure-entra-id.yaml
+  ansible/playbooks/management-server/configure-entra-id.yaml
 ```
 
 The provider issuer is built as
@@ -117,16 +117,17 @@ rotation after the provider already exists.
 
 The management playbook installs NetBird, configures its tenant, and creates
 the two route-peer setup keys if their files do not already exist. Entra ID is
-optional; run `configure-entra-id.yaml` separately if you use it.
+optional; run `ansible/playbooks/management-server/configure-entra-id.yaml`
+separately if you use it.
 
 ```bash
-#ansible-pull -U https://github.com/CEnroth/deploy-netbird-ansible.git -C main -i netbird-mgmt-server, -e ansible_python_interpreter=/usr/bin/python3.14 ansible/playbooks/management.yaml
-sudo -E ansible-pull -U https://github.com/CEnroth/deploy-netbird-ansible.git -C main -i localhost, -vvvv -e ansible_python_interpreter=/usr/bin/python3 ansible/playbooks/management.yaml
+#ansible-pull -U https://github.com/CEnroth/deploy-netbird-ansible.git -C main -i netbird-mgmt-server, -e ansible_python_interpreter=/usr/bin/python3.14 ansible/playbooks/management-server/management.yaml
+sudo -E ansible-pull -U https://github.com/CEnroth/deploy-netbird-ansible.git -C main -i localhost, -vvvv -e ansible_python_interpreter=/usr/bin/python3 ansible/playbooks/management-server/management.yaml
 sudo env \
   NETBIRD_ADMIN_PASSWORD="$NETBIRD_ADMIN_PASSWORD" \
   ansible-pull -U https://github.com/CEnroth/deploy-netbird-ansible.git \
   -C main -i localhost, -vvvv -e ansible_python_interpreter=/usr/bin/python3 \
-  ansible/playbooks/management.yaml
+  ansible/playbooks/management-server/management.yaml
 
 ```
 
@@ -139,7 +140,7 @@ cd ~
 git clone https://github.com/CEnroth/deploy-netbird-ansible.git
 cd deploy-netbird-ansible
 
-ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vv ansible/playbooks/route-peer.yaml
+ANSIBLE_STDOUT_CALLBACK=default ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 -vv ansible/playbooks/route-peer-server/route-peer.yaml
 ```
 
 ## Exporter

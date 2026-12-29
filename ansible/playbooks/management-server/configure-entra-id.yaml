@@ -10,7 +10,7 @@
     netbird_pat_file: "{{ lookup('ansible.builtin.env', 'HOME') }}/.config/netbird/admin.pat"
     netbird_api_url: "https://{{ netbird_domain }}"
     netbird_api_token: "{{ lookup('ansible.builtin.file', netbird_pat_file) | trim }}"
-    entra_config_file: "{{ playbook_dir }}/../configuration/identity_providers/entra.yml"
+    entra_config_file: "{{ playbook_dir }}/../../configuration/identity_providers/entra.yml"
     commit: true
 
   pre_tasks:
