@@ -14,10 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -27,7 +27,17 @@ jobs:
           python -m pip install ansible-core ansible-lint yamllint
 
       - name: Install pinned NetBird collection
-        run: ansible-galaxy collection install -r ansible/requirements.yml
+        run: |
+          for attempt in 1 2 3; do
+            if ansible-galaxy collection install -r ansible/requirements.yml; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Collection installation failed after 3 attempts." >&2
+              exit 1
+            fi
+            sleep "$((attempt * 15))"
+          done
 
       - name: Lint YAML
         run: yamllint --strict ansible tests .github/workflows
