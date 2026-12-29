@@ -26,18 +26,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install ansible-core ansible-lint yamllint
 
-      - name: Install pinned NetBird collection
-        run: |
-          for attempt in 1 2 3; do
-            if ansible-galaxy collection install -r ansible/requirements.yml; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "Collection installation failed after 3 attempts." >&2
-              exit 1
-            fi
-            sleep "$((attempt * 15))"
-          done
+      - name: Install pinned Ansible collections from GitHub
+        run: ansible-galaxy collection install -r ansible/requirements.yml --no-deps
 
       - name: Lint YAML
         run: yamllint --strict ansible tests .github/workflows

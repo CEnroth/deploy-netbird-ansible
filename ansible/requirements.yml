@@ -1,5 +1,8 @@
 ---
 collections:
-  - name: ansible.posix
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
     version: "2.1.0"
-  - name: https://github.com/netbirdio/ansible-netbird/releases/download/v1.6.0/community-ansible_netbird-1.6.0.tar.gz
+  - name: https://github.com/netbirdio/ansible-netbird.git
+    type: git
+    version: "v1.6.0"
