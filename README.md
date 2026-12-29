@@ -31,5 +31,6 @@ unset NETBIRD_ADMIN_PASSWORD
 - [Route-peer enrollment](docs/route-peer.md)
 - [Backup and restore](docs/backup-restore.md)
 - [Microsoft Entra ID](docs/entra-id.md)
+- [Variables and Vault inventory](docs/VARIABLES.md)
 - [CI checks](docs/ci.md)
 - [Configuration file map and templates](ansible/configuration/README.md)
