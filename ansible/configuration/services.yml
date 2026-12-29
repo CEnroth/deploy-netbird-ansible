@@ -1,0 +1,84 @@
+---
+# Reverse-proxy services and custom service domains.
+# Empty lists are authoritative while strict mode is enabled.
+netbird_services: []
+netbird_service_domains: []
+
+# Copy desired entries into netbird_services:
+#
+# - domain: app.example.com
+#   name: Internal application
+#   mode: http
+#   private: true
+#   enabled: true
+#   pass_host_header: true
+#   rewrite_redirects: false
+#   access_groups:
+#     - netbird-users
+#   targets:
+#     - host: 10.0.0.30
+#       port: 8080
+#       protocol: http
+#       target_id: network-resource-id
+#       target_type: subnet  # subnet, host, domain, peer, or cluster
+#       enabled: true
+#       direct_upstream: false
+#       skip_tls_verify: false
+#       path: /
+#       path_rewrite: preserve  # HTTP only
+#       access_action: inherit  # inherit, bypass, or block (HTTP only)
+#   state: present
+#
+# Public HTTP service with authentication (auth only applies to public
+# services; store password/PIN values in Ansible Vault):
+#
+# - domain: public-app.example.com
+#   mode: http
+#   private: false
+#   auth:
+#     bearer_auth:
+#       enabled: true
+#       distribution_groups:
+#         - netbird-users
+#     password_auth:
+#       enabled: false
+#       password: "{{ vault_service_password }}"
+#     pin_auth:
+#       enabled: false
+#       pin: "{{ vault_service_pin }}"
+#   targets:
+#     - target_id: host-resource-id
+#       target_type: host
+#       port: 8080
+#       protocol: https
+#       path: /
+#       skip_tls_verify: false
+#       access_action: inherit
+#     - target_id: host-resource-id
+#       target_type: host
+#       port: 8080
+#       path: /public/
+#       access_action: bypass
+#   state: present
+#
+# L4 service (TCP, UDP, or TLS):
+#
+# - domain: tcp-app.example.com
+#   mode: tcp
+#   private: false
+#   enabled: true
+#   listen_port: 0  # 0 lets NetBird assign a port
+#   targets:
+#     - target_id: peer-id
+#       target_type: peer
+#       port: 5432
+#       protocol: tcp
+#       proxy_protocol: false
+#   state: present
+#
+# Custom reverse-proxy domain:
+#
+# - domain: app.example.com
+#   target_cluster: eu.proxy.netbird.io
+#   validate: true
+#   state: present

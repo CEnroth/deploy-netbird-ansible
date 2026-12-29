@@ -53,10 +53,13 @@ without applying them, run it with `-e commit=false`.
 Strict mode is enabled: resources managed by the configure role that are not
 declared in `ansible/configuration` may be removed. Keep the YAML complete and
 review the preview before applying changes.
-The sample users in `ansible/configuration/access_control/users.yml` use
-reserved `.invalid` email addresses. Replace them with real addresses before
-applying if you intend to invite real users; NetBird user creation may send
-invitations. User groups here are auto-assigned to peers enrolled by each user.
+No sample users or access policies are active by default. Add real user and
+policy entries from the templates before applying; creating users may send
+invitations. User groups are auto-assigned to peers enrolled by each user.
+See [ansible/configuration/README.md](ansible/configuration/README.md) for the
+complete configuration file map and commented templates. The two route-peer
+names are declared in `ansible/configuration/setup_keys.yml` and are shared
+with the key-generation playbook.
 
 Microsoft Entra ID is optional and configured separately with
 `configure-entra-id.yaml` (OIDC, not SCIM). To run it as part of

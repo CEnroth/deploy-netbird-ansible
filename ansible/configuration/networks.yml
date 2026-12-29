@@ -1,4 +1,6 @@
 ---
+# Networks combine routers with IP/CIDR or domain resources.
+# Router peer_groups and resource groups are resolved by name.
 netbird_networks:
   - name: private-ranges
     description: RFC1918 private address ranges
@@ -13,15 +15,33 @@ netbird_networks:
         name: rfc1918-10
         enabled: true
         groups:
-          - Developers
+          - netbird-users
       - address: 172.16.0.0/12
         name: rfc1918-172
         enabled: true
         groups:
-          - Developers
+          - netbird-users
       - address: 192.168.0.0/16
         name: rfc1918-192
         enabled: true
         groups:
-          - Developers
+          - netbird-users
     state: present
+
+# Domain-routing template:
+#
+#   - name: internal-services
+#     description: Route traffic to internal DNS names
+#     routers:
+#       - peer_groups:
+#           - develop-route-peers
+#         metric: 100
+#         masquerade: true
+#         enabled: true
+#     resources:
+#       - address: internal.example.com
+#         name: internal-portal
+#         enabled: true
+#         groups:
+#           - netbird-users
+#     state: present

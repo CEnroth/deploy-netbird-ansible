@@ -1,37 +1,22 @@
 ---
-netbird_policies:
-  - name: developers-to-private-ranges
-    description: Allow all traffic from Developers to the declared private ranges
-    enabled: true
-    rules:
-      - name: developers-to-10-network
-        enabled: true
-        sources:
-          - Developers
-        destination_resource:
-          name: rfc1918-10
-          type: subnet
-        bidirectional: false
-        protocol: all
-        action: accept
-      - name: developers-to-172-network
-        enabled: true
-        sources:
-          - Developers
-        destination_resource:
-          name: rfc1918-172
-          type: subnet
-        bidirectional: false
-        protocol: all
-        action: accept
-      - name: developers-to-192-network
-        enabled: true
-        sources:
-          - Developers
-        destination_resource:
-          name: rfc1918-192
-          type: subnet
-        bidirectional: false
-        protocol: all
-        action: accept
-    state: present
+# Keep empty until an access policy has been explicitly chosen.
+netbird_policies: []
+
+# Template:
+#
+# netbird_policies:
+#   - name: allow-source-to-destination
+#     description: Describe the intended access
+#     enabled: true
+#     rules:
+#       - name: allow-https
+#         sources:
+#           - netbird-users
+#         destinations:
+#           - destination-group-name
+#         bidirectional: false
+#         protocol: tcp
+#         ports:
+#           - "443"
+#         action: accept
+#     state: present

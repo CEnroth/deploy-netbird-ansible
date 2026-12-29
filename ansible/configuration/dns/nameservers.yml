@@ -1,0 +1,23 @@
+---
+# DNS nameserver groups. Group names are resolved by the configure role.
+netbird_dns_nameserver_groups: []
+
+# Example:
+# netbird_dns_nameserver_groups:
+#   - name: corp-dns
+#     description: Corporate DNS resolvers
+#     nameservers:
+#       - ip: 10.0.0.53
+#         ns_type: udp
+#         port: 53
+#       - ip: 10.0.0.54
+#         ns_type: udp
+#         port: 53
+#     groups:
+#       - netbird-users
+#     domains:
+#       - corp.example.com
+#     enabled: true
+#     primary: false
+#     search_domains_enabled: true
+#     state: present

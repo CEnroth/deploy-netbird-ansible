@@ -1,0 +1,41 @@
+---
+# Posture checks referenced by access_control/policies.yml.
+# Empty means no posture checks are declared.
+netbird_posture_checks: []
+
+# Templates (uncomment and customize):
+#
+# netbird_posture_checks:
+#   - name: minimum-netbird-version
+#     description: Require a minimum NetBird client version
+#     checks:
+#       nb_version_check:
+#         min_version: "0.29.0"
+#     state: present
+#
+#   - name: allowed-office-network
+#     description: Require peers to connect from an approved range
+#     checks:
+#       peer_network_range_check:
+#         ranges:
+#           - 10.10.0.0/16
+#           - 192.168.10.0/24
+#         action: allow
+#     state: present
+#
+#   - name: allowed-countries-and-os
+#     checks:
+#       geo_location_check:
+#         locations:
+#           - country_code: SE
+#         action: allow
+#       os_version_check:
+#         darwin:
+#           min_version: "13.0"
+#         windows:
+#           min_kernel_version: "10.0"
+#     state: present
+#
+# Other supported checks include os_version_check, geo_location_check,
+# and process_check. See the collection's netbird_posture_check module
+# documentation for the exact fields accepted by each check type.

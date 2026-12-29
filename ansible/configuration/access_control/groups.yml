@@ -1,10 +1,18 @@
 ---
+# These active groups are referenced by networks.yml and setup_keys.yml.
 netbird_groups:
-  - name: Developers
+  - name: netbird-users
     state: present
   - name: develop-route-peers
     state: present
-  - name: Demo-Engineering
-    state: present
-  - name: Demo-Operations
-    state: present
+
+# Template for an additional group:
+# - name: another-group
+#   state: present
+#
+# Template for explicit peer membership. Prefer setup keys / auto_groups for
+# enrollment flows; peer values here must be NetBird peer IDs.
+# - name: manually-managed-peers
+#   peers:
+#     - peer-id-from-netbird
+#   state: present

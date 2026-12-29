@@ -1,0 +1,31 @@
+---
+# strict: true removes setup keys that are not declared here. The route-peer
+# key names are derived from this list and consumed by route-peer-keys.yaml.
+netbird_route_peer_names:
+  - route-peer-01
+  - route-peer-02
+
+netbird_setup_keys:
+  - name: "{{ netbird_route_peer_names[0] }}-bootstrap"
+    key_type: one-off
+    expires_in: 0
+    auto_groups:
+      - develop-route-peers
+    state: present
+  - name: "{{ netbird_route_peer_names[1] }}-bootstrap"
+    key_type: one-off
+    expires_in: 0
+    auto_groups:
+      - develop-route-peers
+    state: present
+
+# Template for another enrollment key:
+#
+# - name: linux-workstations
+#   key_type: reusable
+#   expires_in: 604800  # seconds; 0 means no expiry
+#   usage_limit: 0      # unlimited for reusable keys
+#   ephemeral: false
+#   auto_groups:
+#     - netbird-users
+#   state: present

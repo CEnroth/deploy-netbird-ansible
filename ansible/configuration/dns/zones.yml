@@ -1,0 +1,22 @@
+---
+# DNS zones and records.
+netbird_dns_zones: []
+
+# Example:
+# netbird_dns_zones:
+#   - name: office-zone
+#     domain: office.example.com
+#     enabled: true
+#     enable_search_domain: false
+#     distribution_groups:
+#       - netbird-users
+#     records:
+#       - name: server1
+#         type: A
+#         content: 10.0.1.1
+#         ttl: 300
+#       - name: alias
+#         type: CNAME
+#         content: server1.office.example.com
+#         ttl: 300
+#     state: present

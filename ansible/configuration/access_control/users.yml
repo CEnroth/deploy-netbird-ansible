@@ -1,28 +1,12 @@
 ---
-# These group names are auto-assigned to peers enrolled by each user.
-# They are not direct memberships for the user account.
-netbird_users:
-  - name: Avery Example
-    email: avery@example.invalid
-    groups:
-      - Demo-Engineering
-  - name: Blake Example
-    email: blake@example.invalid
-    groups:
-      - Demo-Engineering
-  - name: Casey Example
-    email: casey@example.invalid
-    groups:
-      - Demo-Engineering
-  - name: Devon Example
-    email: devon@example.invalid
-    groups:
-      - Demo-Operations
-  - name: Ellis Example
-    email: ellis@example.invalid
-    groups:
-      - Demo-Operations
-  - name: Finley Example
-    email: finley@example.invalid
-    groups:
-      - Demo-Operations
+# User groups are auto-assigned to peers enrolled by each user. They are not
+# direct memberships for the user account.
+netbird_users: []
+
+# Template:
+#
+# netbird_users:
+#   - name: First Last
+#     email: user@example.com
+#     groups:
+#       - netbird-users

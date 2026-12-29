@@ -1,0 +1,96 @@
+---
+# Agent Network (AI gateway). These APIs may not be available on every
+# self-hosted NetBird version.
+netbird_an_settings: {}
+netbird_an_providers: []
+netbird_an_guardrails: []
+netbird_an_policies: []
+netbird_an_budget_rules: []
+
+# Account settings template:
+#
+# netbird_an_settings:
+#   enable_log_collection: true
+#   enable_prompt_collection: false
+#   redact_pii: true
+#   access_log_retention_days: 30
+
+# Provider template. Store the API key in Ansible Vault or another secret
+# source; provider API keys are sealed and cannot be read back from NetBird.
+#
+# netbird_an_providers:
+#   - name: openai-production
+#     catalog_provider_id: openai_api
+#     upstream_url: https://api.openai.com/v1
+#     api_key: "{{ vault_openai_api_key }}"
+#     update_api_key: on_create  # avoid re-sending/rotating the sealed key
+#     enabled: true
+#     skip_tls_verification: false
+#     models:
+#       - id: gpt-4o
+#         input_per_1k: 0.0025
+#         output_per_1k: 0.01
+#         cached_input_per_1k: 0.001
+#         cache_read_per_1k: 0.0003
+#         cache_creation_per_1k: 0.00375
+#     extra_values:
+#       custom_header: value
+#     identity_header_user_id: X-NetBird-User
+#     identity_header_groups: X-NetBird-Groups
+#     metadata_disabled: false
+#     state: present
+
+# Guardrail template:
+#
+# netbird_an_guardrails:
+#   - name: approved-models
+#     description: Restrict use to approved models
+#     checks:
+#       model_allowlist:
+#         enabled: true
+#         models:
+#           - gpt-4o
+#       prompt_capture:
+#         enabled: true
+#         redact_pii: true
+#     state: present
+
+# Access policy template:
+#
+# netbird_an_policies:
+#   - name: developers-ai-access
+#     enabled: true
+#     source_groups:
+#       - netbird-users
+#     destination_provider_ids:
+#       - openai-production
+#     guardrail_ids:
+#       - approved-models
+#     limits:
+#       token_limit:
+#         enabled: true
+#         group_cap: 5000000
+#         user_cap: 500000
+#         window_seconds: 2592000
+#       budget_limit:
+#         enabled: true
+#         group_cap_usd: 500
+#         user_cap_usd: 50
+#         window_seconds: 2592000
+#     state: present
+
+# Budget rule template. target_users contains user IDs, not names.
+#
+# netbird_an_budget_rules:
+#   - name: developers-monthly-budget
+#     enabled: true
+#     target_groups:
+#       - netbird-users
+#     target_users: []
+#     limits:
+#       budget_limit:
+#         enabled: true
+#         group_cap_usd: 1000
+#         user_cap_usd: 100
+#         window_seconds: 2592000
+#     state: present

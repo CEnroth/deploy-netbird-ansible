@@ -1,2 +1,7 @@
 ---
+# Groups that must not receive managed DNS configuration.
 netbird_dns_disabled_management_groups: []
+
+# Example:
+# netbird_dns_disabled_management_groups:
+#   - isolated-peers
