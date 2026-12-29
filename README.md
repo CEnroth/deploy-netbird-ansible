@@ -29,5 +29,4 @@ unset NETBIRD_ADMIN_PASSWORD
 - [Microsoft Entra ID](docs/entra-id.md)
 - [Ansible-Pull](docs/ansible-pull.md)
 - [CI checks](docs/ci.md)
-- [Exporter](docs/exporter.md)
 - [Configuration file map and templates](ansible/configuration/README.md)
