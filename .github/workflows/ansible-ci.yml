@@ -52,5 +52,4 @@ jobs:
             ansible/playbooks/route-peer-server/route-peer.yaml
 
       - name: Run offline Ansible configuration checks
-        run: ansible-playbook --inventory ansible/inventory/hosts.yml \
-          tests/validate-configuration.yml
+        run: ansible-playbook --inventory ansible/inventory/hosts.yml tests/validate-configuration.yml
